@@ -144,14 +144,39 @@ struct SettingsStoreTests {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
-        let bookmark = try tempDir.bookmarkData(
-            options: .withSecurityScope,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
+
+        let bookmark: Data
+        let creationOptions: URL.BookmarkCreationOptions
+        let resolutionOptions: URL.BookmarkResolutionOptions
+        do {
+            bookmark = try tempDir.bookmarkData(
+                options: .withSecurityScope,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            creationOptions = .withSecurityScope
+            resolutionOptions = .withSecurityScope
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain
+                && error.code == NSFileReadUnknownError
+                && (error.userInfo[NSDebugDescriptionErrorKey] as? String)?.contains("ScopedBookmarksAgent") == true {
+            // Headless macOS LaunchDaemons have no Aqua ScopedBookmarksAgent session;
+            // fall back to a standard file bookmark so resolution and clearing stay tested.
+            bookmark = try tempDir.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            creationOptions = []
+            resolutionOptions = []
+        }
         defaults.set(bookmark, forKey: "musicFolderBookmark")
 
-        let settings = SettingsStore(userDefaults: defaults)
+        let settings = SettingsStore(
+            userDefaults: defaults,
+            bookmarkCreationOptions: creationOptions,
+            bookmarkResolutionOptions: resolutionOptions
+        )
         #expect(settings.musicFolderURL?.resolvingSymlinksInPath().standardizedFileURL
             == tempDir.resolvingSymlinksInPath().standardizedFileURL)
 

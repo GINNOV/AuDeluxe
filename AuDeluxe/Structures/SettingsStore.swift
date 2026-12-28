@@ -34,13 +34,21 @@ final class SettingsStore: ObservableObject {
 
     // MARK: - Private Properties
     private let userDefaults: UserDefaults
+    private let bookmarkCreationOptions: URL.BookmarkCreationOptions
+    private let bookmarkResolutionOptions: URL.BookmarkResolutionOptions
     private let musicFolderBookmarkKey = "musicFolderBookmark"
     private let defaultSortOrderKey = "defaultSortOrder"
     private let playlistsKey = "customPlaylists"
     private let automaticallyPlayNextKey = "automaticallyPlayNext"
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(
+        userDefaults: UserDefaults = .standard,
+        bookmarkCreationOptions: URL.BookmarkCreationOptions = .withSecurityScope,
+        bookmarkResolutionOptions: URL.BookmarkResolutionOptions = .withSecurityScope
+    ) {
         self.userDefaults = userDefaults
+        self.bookmarkCreationOptions = bookmarkCreationOptions
+        self.bookmarkResolutionOptions = bookmarkResolutionOptions
         self.musicFolderBookmark = userDefaults.data(forKey: musicFolderBookmarkKey)
         if let savedSortOrder = userDefaults.string(forKey: defaultSortOrderKey),
            let sortOrder = SortOrder(rawValue: savedSortOrder) {
@@ -201,7 +209,11 @@ final class SettingsStore: ObservableObject {
     // MARK: - Private Helper Methods
     private func saveBookmark(for url: URL) {
         do {
-            let bookmarkData = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+            let bookmarkData = try url.bookmarkData(
+                options: bookmarkCreationOptions,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
             self.musicFolderBookmark = bookmarkData
             self.musicFolderURL = url
             userDefaults.set(bookmarkData, forKey: musicFolderBookmarkKey)
@@ -215,7 +227,12 @@ final class SettingsStore: ObservableObject {
         guard let bookmark = bookmarkData else { return nil }
         do {
             var isStale = false
-            let url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale)
+            let url = try URL(
+                resolvingBookmarkData: bookmark,
+                options: bookmarkResolutionOptions,
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
             if isStale {
                 print("Bookmark is stale, refreshing bookmark.")
                 let didStartAccessing = url.startAccessingSecurityScopedResource()
@@ -226,7 +243,7 @@ final class SettingsStore: ObservableObject {
                 }
                 do {
                     let refreshedBookmark = try url.bookmarkData(
-                        options: .withSecurityScope,
+                        options: bookmarkCreationOptions,
                         includingResourceValuesForKeys: nil,
                         relativeTo: nil
                     )
