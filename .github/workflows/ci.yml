@@ -37,11 +37,26 @@ jobs:
         # via curl lets xcodebuild verify the checksum locally without triggering AppSSO.
         run: |
           SPARKLE_VERSION=$(python3 -c '
-          import json
-          with open("AuDeluxe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved") as f:
-              pins = json.load(f)["pins"]
-          print(next(p["state"]["version"] for p in pins if p["identity"].lower() == "sparkle"))
+          import json, os, re, subprocess
+          resolved = "AuDeluxe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          if os.path.exists(resolved):
+              with open(resolved) as f:
+                  pins = json.load(f)["pins"]
+              print(next(p["state"]["version"] for p in pins if p["identity"].lower() == "sparkle"))
+          else:
+              out = subprocess.check_output(
+                  ["git", "ls-remote", "--tags", "--refs", "https://github.com/sparkle-project/Sparkle.git"],
+                  text=True,
+              )
+              versions = []
+              for line in out.splitlines():
+                  tag = line.split("\t")[-1].removeprefix("refs/tags/")
+                  m = re.fullmatch(r"(2)\.(\d+)\.(\d+)", tag)
+                  if m:
+                      versions.append((tuple(int(x) for x in m.groups()), tag))
+              print(max(versions)[1])
           ')
+          echo "Pre-fetching Sparkle ${SPARKLE_VERSION}"
           URL="https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-for-Swift-Package-Manager.zip"
           CACHE_DIR="${HOME}/Library/Caches/org.swift.swiftpm/artifacts"
           CACHE_KEY=$(printf '%s' "$URL" | sed 's/[^A-Za-z0-9]/_/g')
