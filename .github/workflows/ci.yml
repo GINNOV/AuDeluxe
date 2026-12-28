@@ -66,10 +66,9 @@ jobs:
             mv "${CACHE_DIR}/${CACHE_KEY}.tmp" "${CACHE_DIR}/${CACHE_KEY}"
           fi
 
-      - name: Build and Test (Debug)
+      - name: Build Debug & Tests (AuDeluxe + AuDeluxeQL + AuDeluxeTests)
         run: |
-          rm -rf "${HOME}/Library/Containers/com.theblifemovement.AuDeluxe"
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project AuDeluxe.xcodeproj \
             -scheme AuDeluxe \
             -destination 'platform=macOS' \
@@ -80,9 +79,49 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM=""
 
-      - name: Clean up ad-hoc test sandbox container
-        if: always()
-        run: rm -rf "${HOME}/Library/Containers/com.theblifemovement.AuDeluxe"
+      - name: Run Swift Testing Suite (Headless)
+        # Headless macOS LaunchDaemons do not have an Aqua com.apple.testmanagerd
+        # session; invoke Swift Testing's entry point directly against the built
+        # AuDeluxeTests.xctest bundle.
+        run: |
+          DEV_DIR="$(xcode-select -p)"
+          SDK_FW="${DEV_DIR}/Platforms/MacOSX.platform/Developer/Library/Frameworks"
+          SDK_LIB="${DEV_DIR}/Platforms/MacOSX.platform/Developer/usr/lib"
+          APP="${RUNNER_TEMP}/DerivedData/Build/Products/Debug/AuDeluxe.app"
+          TEST_BIN="${APP}/Contents/PlugIns/AuDeluxeTests.xctest/Contents/MacOS/AuDeluxeTests"
+          RUNNER_DIR="${RUNNER_TEMP}/swift-testing-driver"
+          mkdir -p "${RUNNER_DIR}"
+          cat > "${RUNNER_DIR}/main.swift" <<'EOF'
+          import Darwin
+          import Testing
+
+          @main
+          struct HeadlessTestRunner {
+              static func main() async {
+                  guard CommandLine.arguments.count >= 2 else {
+                      fputs("Usage: runner <path-to-test-binary>\n", stderr)
+                      exit(2)
+                  }
+                  let path = CommandLine.arguments[1]
+                  guard dlopen(path, RTLD_NOW) != nil else {
+                      let err = dlerror().map { String(cString: $0) } ?? "unknown dlopen error"
+                      fputs("Failed to load test bundle: \(err)\n", stderr)
+                      exit(2)
+                  }
+                  let exitCode: CInt = await __swiftPMEntryPoint()
+                  exit(exitCode)
+              }
+          }
+          EOF
+          swiftc -parse-as-library \
+            -F "${SDK_FW}" -L "${SDK_LIB}" \
+            -Xlinker -rpath -Xlinker "${SDK_FW}" \
+            -Xlinker -rpath -Xlinker "${SDK_LIB}" \
+            "${RUNNER_DIR}/main.swift" \
+            -o "${RUNNER_DIR}/runner"
+          DYLD_FRAMEWORK_PATH="${APP}/Contents/Frameworks:${SDK_FW}" \
+          DYLD_LIBRARY_PATH="${APP}/Contents/MacOS:${SDK_LIB}" \
+          "${RUNNER_DIR}/runner" "${TEST_BIN}"
 
       - name: Build Universal Release (AuDeluxe + AuDeluxeQL)
         run: |
