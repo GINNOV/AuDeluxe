@@ -1,11 +1,17 @@
 name: CI
 
+# Public repository with a self-hosted Artic runner:
+# Restrict triggers to push and workflow_dispatch so untrusted external fork PRs
+# can never execute on the self-hosted runner. Pushes to branches in
+# GINNOV/AuDeluxe automatically report status checks on open PRs.
 on:
   push:
-    branches: [master]
-  pull_request:
-    branches: [master]
+    branches:
+      - "**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,7 +20,9 @@ concurrency:
 jobs:
   build-and-test:
     name: Build & Test (macOS)
-    runs-on: macos-15
+    if: github.repository == 'GINNOV/AuDeluxe' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, macOS, ARM64, artic]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -25,15 +33,21 @@ jobs:
 
       - name: Build and Test (Debug)
         run: |
+          rm -rf "${HOME}/Library/Containers/com.theblifemovement.AuDeluxe"
           xcodebuild test \
             -project AuDeluxe.xcodeproj \
             -scheme AuDeluxe \
             -destination 'platform=macOS' \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM=""
+
+      - name: Clean up ad-hoc test sandbox container
+        if: always()
+        run: rm -rf "${HOME}/Library/Containers/com.theblifemovement.AuDeluxe"
 
       - name: Build Universal Release (AuDeluxe + AuDeluxeQL)
         run: |
@@ -42,6 +56,7 @@ jobs:
             -scheme "AuDeluxe - Release" \
             -configuration Release \
             -destination 'generic/platform=macOS' \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
             ARCHS="arm64 x86_64" \
             ONLY_ACTIVE_ARCH=NO \
             -skipPackagePluginValidation \
