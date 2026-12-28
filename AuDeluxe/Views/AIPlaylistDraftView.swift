@@ -3,6 +3,7 @@ import SwiftUI
 struct AIPlaylistDraftView: View {
     let draft: AIPlaylistDraft
     @Binding var playlistName: String
+    var isSaved: Bool = false
     let save: () -> Void
 
     var body: some View {
@@ -28,7 +29,7 @@ struct AIPlaylistDraftView: View {
 
             HStack {
                 Spacer()
-                Button("Save Playlist", systemImage: "music.note.list", action: save)
+                Button(isSaved ? "Update Playlist" : "Save Playlist", systemImage: "music.note.list", action: save)
                     .buttonStyle(.borderedProminent)
                     .disabled(playlistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

@@ -32,8 +32,8 @@ struct PlaylistView: View {
                 ForEach(engine.playlistItems, id: \.id) { item in
                     HStack {
                         Text(item.title)
-                            .fontWeight(item.id == selectedFileID ? .bold : .regular)
-                            .foregroundColor(item.fileURL.lastPathComponent == engine.currentSongInfo ? .accentColor : .primary)
+                            .fontWeight(item.fileURL == engine.currentlyPlayingFileURL ? .bold : .regular)
+                            .foregroundColor(item.fileURL == engine.currentlyPlayingFileURL ? .accentColor : .primary)
                         Spacer()
                         Text(item.artist.isEmpty ? "—" : item.artist)
                             .font(.caption)
@@ -51,14 +51,15 @@ struct PlaylistView: View {
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .frame(width: 50, alignment: .leading)
-                        HStack {
-                            ForEach(0..<item.rating, id: \.self) { _ in
+                        HStack(spacing: 2) {
+                            ForEach(0..<max(0, min(item.rating, 5)), id: \.self) { _ in
                                 Image(systemName: "star.fill")
                             }
                         }
+                        .font(.caption)
                         .foregroundStyle(.yellow)
                         .frame(width: 70, alignment: .leading)
-                        Text(formatTime(item.duration))
+                        Text(TimeFormatter.format(item.duration))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 58, alignment: .trailing)
@@ -84,11 +85,5 @@ struct PlaylistView: View {
             }
         }
         .listStyle(.inset(alternatesRowBackgrounds: true))
-    }
-    
-    private func formatTime(_ time: TimeInterval) -> String {
-        let minutes = Int(time) / 60
-        let seconds = Int(time) % 60
-        return String(format: "%02d:%02d", minutes, seconds)
     }
 }

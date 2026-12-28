@@ -22,6 +22,8 @@ struct LocalAIService {
         let cleanRequest = request.trimmingCharacters(in: .whitespacesAndNewlines)
         guard cleanRequest.isEmpty == false else { throw AIPlaylistError.emptyRequest }
 
+        try LocalAIRequest.validate(configuration: configuration)
+
         let availabilityRequest = try LocalAIRequest.availabilityRequest(configuration: configuration)
         do {
             let (_, response) = try await client.data(for: availabilityRequest)
@@ -29,14 +31,31 @@ struct LocalAIService {
                   200..<300 ~= httpResponse.statusCode else {
                 throw AIPlaylistError.serverUnavailable
             }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch let error as AIPlaylistError {
+            throw error
         } catch {
-            if let error = error as? AIPlaylistError { throw error }
             throw AIPlaylistError.serverUnavailable
         }
 
         let prompt = AIPlaylistPrompt.make(request: cleanRequest, items: items)
         let urlRequest = try LocalAIRequest.make(configuration: configuration, prompt: prompt)
-        let (data, response) = try await client.data(for: urlRequest)
+        let result: (Data, URLResponse)
+        do {
+            result = try await client.data(for: urlRequest)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch let error as AIPlaylistError {
+            throw error
+        } catch {
+            throw AIPlaylistError.serverUnavailable
+        }
+        let (data, response) = result
         guard let httpResponse = response as? HTTPURLResponse,
               200..<300 ~= httpResponse.statusCode else {
             throw AIPlaylistError.server(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)

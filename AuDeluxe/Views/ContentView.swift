@@ -32,7 +32,8 @@ struct ContentView: View {
         ZStack {
             VStack(spacing: 0) {
                 HeaderView {
-                    if engine.isPlaying, let currentID = selectedFileID {
+                    if engine.isPlaying,
+                       let currentID = engine.playlistItems.first(where: { $0.fileURL == engine.currentlyPlayingFileURL })?.id ?? selectedFileID {
                         if showingTrackerView {
                             showingTrackerView = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -122,6 +123,8 @@ struct ContentView: View {
                 .formStyle(.grouped)
                 .padding()
                 .frame(width: 720, height: 700)
+                .environmentObject(settings)
+                .environmentObject(engine)
             }
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView()
@@ -172,11 +175,14 @@ struct ContentView: View {
         guard !didApplyStartupPlayback,
               settings.playPlaylistOnLaunch,
               let playlist = settings.startupPlaylist,
-              let item = engine.allPlaylistItems.first(where: { playlist.fileURLs.contains($0.fileURL) }),
               let musicFolderURL = settings.musicFolderURL else { return }
+
+        let matchingURLs = Set(playlist.fileURLs)
+        guard engine.allPlaylistItems.contains(where: { matchingURLs.contains($0.fileURL) }) else { return }
 
         didApplyStartupPlayback = true
         engine.setActivePlaylist(playlist)
+        guard let item = engine.playlistItems.first else { return }
         selectedFileID = item.id
         Task { await engine.play(fileURL: item.fileURL, musicFolderURL: musicFolderURL) }
     }
@@ -185,7 +191,9 @@ struct ContentView: View {
         guard let musicFolderURL = settings.musicFolderURL else {
             return
         }
-        _ = engine.trashFile(item, musicFolderURL: musicFolderURL)
+        if engine.trashFile(item, musicFolderURL: musicFolderURL) {
+            settings.removeFileURL(item.fileURL)
+        }
     }
     
     private func updateFile(item: PlaylistItem, newTitle: String, newArtist: String, newFilename: String) async {
@@ -209,6 +217,8 @@ struct ContentView: View {
 
         let success = await engine.updateFile(from: item.fileURL, to: newURL, newTitle: newTitle, newArtist: newArtist, musicFolderURL: musicFolderURL)
         if success {
+            settings.replaceFileURL(item.fileURL, with: newURL)
+            engine.syncRenamedFile(from: item.fileURL, to: newURL)
             engine.requestMusicFolderScan(for: musicFolderURL)
         }
     }

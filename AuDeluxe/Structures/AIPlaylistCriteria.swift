@@ -36,12 +36,19 @@ struct AIPlaylistCriteria: Equatable, Decodable {
     ) {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.name = cleanName.isEmpty ? "AI Playlist" : cleanName
-        self.titleTerms = titleTerms.filter { $0.isEmpty == false }
-        self.artistTerms = artistTerms.filter { $0.isEmpty == false }
-        self.folderTerms = folderTerms.filter { $0.isEmpty == false }
-        self.fileTypes = fileTypes.map { $0.uppercased() }.filter { $0.isEmpty == false }
-        self.minimumDuration = minimumDuration
-        self.maximumDuration = maximumDuration
+        self.titleTerms = Self.normalizeTerms(titleTerms)
+        self.artistTerms = Self.normalizeTerms(artistTerms)
+        self.folderTerms = Self.normalizeTerms(folderTerms)
+        self.fileTypes = Self.normalizeFileTypes(fileTypes)
+
+        var minDuration = Self.normalizeDuration(minimumDuration)
+        var maxDuration = Self.normalizeDuration(maximumDuration)
+        if let minValue = minDuration, let maxValue = maxDuration, minValue > maxValue {
+            swap(&minDuration, &maxDuration)
+        }
+        self.minimumDuration = minDuration
+        self.maximumDuration = maxDuration
+
         self.minimumRating = minimumRating.map { min(max($0, 0), 5) }
         self.limit = min(max(limit, 1), 100)
     }
@@ -62,16 +69,90 @@ struct AIPlaylistCriteria: Equatable, Decodable {
     }
 
     static func decodeModelResponse(_ response: String) throws -> AIPlaylistCriteria {
-        guard let openingBrace = response.firstIndex(of: "{"),
-              let closingBrace = response.lastIndex(of: "}"),
-              openingBrace <= closingBrace else {
-            throw AIPlaylistError.invalidResponse
+        let stripped = strippingThinkBlocks(from: response)
+        let decoder = JSONDecoder()
+        for candidate in jsonObjectCandidates(in: stripped) {
+            if let criteria = try? decoder.decode(AIPlaylistCriteria.self, from: Data(candidate.utf8)) {
+                return criteria
+            }
         }
-        let json = response[openingBrace...closingBrace]
-        do {
-            return try JSONDecoder().decode(AIPlaylistCriteria.self, from: Data(json.utf8))
-        } catch {
-            throw AIPlaylistError.invalidResponse
+        throw AIPlaylistError.invalidResponse
+    }
+
+    private static func normalizeTerms(_ terms: [String]) -> [String] {
+        terms
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false }
+    }
+
+    private static func normalizeFileTypes(_ fileTypes: [String]) -> [String] {
+        fileTypes.compactMap { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalized = String(trimmed.drop { $0 == "." }).uppercased()
+            return normalized.isEmpty ? nil : normalized
         }
+    }
+
+    private static func normalizeDuration(_ value: TimeInterval?) -> TimeInterval? {
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    private static func strippingThinkBlocks(from text: String) -> String {
+        guard let regex = try? NSRegularExpression(
+            pattern: "<think>.*?</think>",
+            options: [.caseInsensitive, .dotMatchesLineSeparators]
+        ) else {
+            return text
+        }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
+    }
+
+    private static func jsonObjectCandidates(in text: String) -> [String] {
+        var candidates: [String] = []
+        var depth = 0
+        var startIndex: String.Index?
+        var inString = false
+        var isEscaped = false
+
+        for index in text.indices {
+            let character = text[index]
+
+            if inString {
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\\" {
+                    isEscaped = true
+                } else if character == "\"" {
+                    inString = false
+                }
+                continue
+            }
+
+            if character == "\"" {
+                if depth > 0 {
+                    inString = true
+                }
+                continue
+            }
+
+            if character == "{" {
+                if depth == 0 {
+                    startIndex = index
+                }
+                depth += 1
+            } else if character == "}" {
+                if depth > 0 {
+                    depth -= 1
+                    if depth == 0, let start = startIndex {
+                        candidates.append(String(text[start...index]))
+                        startIndex = nil
+                    }
+                }
+            }
+        }
+
+        return candidates
     }
 }

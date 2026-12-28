@@ -13,12 +13,14 @@ import os.log
 let logger = Logger(subsystem: "com.theblifemovement.AuDeluxe.AuDeluxeQL", category: "Preview")
 
 class PreviewViewController: NSViewController, QLPreviewingController {
-    private static let maximumPreviewSize = 64 * 1_024 * 1_024
+    private nonisolated static var maximumPreviewSize: Int { 64 * 1_024 * 1_024 }
 
     func preparePreviewOfFile(at url: URL) async throws {
         logger.log("Starting async preview for file: \(url.lastPathComponent, privacy: .private)")
 
-        guard let item = try getMetadata(for: url) else {
+        guard let item = try await Task.detached(priority: .userInitiated, operation: {
+            try Self.getMetadata(for: url)
+        }).value else {
             logger.error("Failed to get metadata for file. Throwing error.")
             throw MetadataError()
         }
@@ -44,7 +46,7 @@ class PreviewViewController: NSViewController, QLPreviewingController {
         logger.log("Preview preparation complete.")
     }
     
-    private func getMetadata(for fileURL: URL) throws -> PlaylistItem? {
+    private nonisolated static func getMetadata(for fileURL: URL) throws -> PlaylistItem? {
         logger.log("Attempting to get metadata for: \(fileURL.lastPathComponent, privacy: .private)")
 
         let values = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -73,9 +75,14 @@ class PreviewViewController: NSViewController, QLPreviewingController {
             let keys = keysString.components(separatedBy: ";")
             openmpt_free_string(keysCString)
             for key in keys {
-                if let valueCString = openmpt_module_get_metadata(mod, key) {
-                    metadataDict[key] = String(cString: valueCString)
+                let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedKey.isEmpty else { continue }
+                if let valueCString = openmpt_module_get_metadata(mod, trimmedKey) {
+                    let trimmedValue = String(cString: valueCString).trimmingCharacters(in: .whitespacesAndNewlines)
                     openmpt_free_string(valueCString)
+                    if !trimmedValue.isEmpty {
+                        metadataDict[trimmedKey] = trimmedValue
+                    }
                 }
             }
         }
@@ -83,7 +90,7 @@ class PreviewViewController: NSViewController, QLPreviewingController {
         let duration = openmpt_module_get_duration_seconds(mod)
         metadataDict["duration"] = "\(duration)"
         
-        if metadataDict["title"] == nil || metadataDict["title"]!.isEmpty {
+        if metadataDict["title"]?.isEmpty ?? true {
             metadataDict["title"] = fileURL.deletingPathExtension().lastPathComponent
         }
         

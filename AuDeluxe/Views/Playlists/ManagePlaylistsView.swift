@@ -72,6 +72,7 @@ struct ManagePlaylistsView: View {
                                         .foregroundColor(.secondary)
                                     Button(role: .destructive) {
                                         settings.deletePlaylist(playlist)
+                                        engine.syncDeletedPlaylist(playlist)
                                     } label: {
                                         Image(systemName: "trash")
                                             .foregroundColor(.red)
@@ -99,12 +100,13 @@ struct ManagePlaylistsView: View {
     }
 
     private func saveNewPlaylist() {
+        let trimmedName = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
         let selectedItems = engine.allPlaylistItems.filter { selections.contains($0.id) }
         let urls = selectedItems.map { $0.fileURL }
         
-        guard !urls.isEmpty else { return }
+        guard !trimmedName.isEmpty, !urls.isEmpty else { return }
         
-        let newPlaylist = Playlist(name: playlistName, fileURLs: urls)
+        let newPlaylist = Playlist(name: trimmedName, fileURLs: urls)
         settings.savePlaylist(newPlaylist)
         
         // Reset fields

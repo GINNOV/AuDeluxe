@@ -11,14 +11,14 @@ import SwiftUI
 // Represents a single cell in the tracker view grid.
 // It's identifiable to be used in ForEach loops.
 struct PatternCell: Identifiable, Equatable {
-    let id: String  // Composite ID for better performance
+    let id: Int
     let text: String
     let type: CellType
     let position: Int
     
     init(text: String, type: CellType, position: Int) {
+        self.id = position
         self.position = position
-        self.id = "\(type)-\(text)-\(position)"
         self.text = text
         self.type = type
     }

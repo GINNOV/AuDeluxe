@@ -5,8 +5,9 @@
 //  Created by Mario Esposito on 7/15/25.
 //
 
-import Foundation
 import AVFoundation
+import CryptoKit
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -15,38 +16,44 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     @Published var isPlaying = false
     @Published var currentSongInfo: String?
     @Published var songDetails: String?
-    @Published var currentPlaybackTime: TimeInterval = 0
     @Published var currentSongDuration: TimeInterval = 0
     @Published var isLooping = false
     @Published var isShuffling = false
-    @Published var searchText: String = ""
+    @Published var searchText: String = "" {
+        didSet {
+            guard searchText != oldValue else { return }
+            rebuildPlaylistItems()
+        }
+    }
     @Published var presentedError: FileOperationError?
     @Published private(set) var scanStatus: LibraryScanStatus = .idle
 
     @Published var sortOrder: SortOrder = .name {
-        didSet { Task { await applySort() } }
+        didSet {
+            guard sortOrder != oldValue else { return }
+            rebuildPlaylistItems()
+        }
     }
+
+    // MARK: - Playback Progress
+    let playbackProgress = PlaybackProgressState()
 
     // MARK: - Playlist Properties
-    @Published var allPlaylistItems: [PlaylistItem] = []
-    @Published var activePlaylist: Playlist? = nil
-    private var shuffledIDs: [PlaylistItem.ID]?
-
-    var playlistItems: [PlaylistItem] {
-        PlaybackQueue.make(
-            items: allPlaylistItems,
-            activePlaylist: activePlaylist,
-            searchText: searchText,
-            sortOrder: sortOrder,
-            shuffledIDs: shuffledIDs
-        )
+    @Published var allPlaylistItems: [PlaylistItem] = [] {
+        didSet {
+            guard !isUpdatingQueueBatch else { return }
+            rebuildPlaylistItems()
+        }
     }
-
-    // MARK: - Tracker Data Properties
-    @Published var visiblePatternRows: [PatternRow] = []
-    @Published var currentRow: Int32 = -1
-    @Published var currentPattern: Int32 = -1
-    @Published var numChannels: Int32 = 0
+    @Published var activePlaylist: Playlist? = nil {
+        didSet {
+            guard activePlaylist != oldValue, !isUpdatingQueueBatch else { return }
+            rebuildPlaylistItems()
+        }
+    }
+    @Published private(set) var playlistItems: [PlaylistItem] = []
+    private var shuffledURLs: [URL]?
+    private var isUpdatingQueueBatch = false
 
     var isTrackerVisible = false
 
@@ -54,18 +61,22 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     private let debug = false
     private let audioEngine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
-    private var processingFormat: AVAudioFormat!
-    var currentlyPlayingFileURL: URL?
+    private let processingFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+    @Published private(set) var currentlyPlayingFileURL: URL?
     private var timeUpdateTask: Task<Void, Never>?
+    private var trackerUpdateTask: Task<Void, Never>?
+    private var patternCacheTask: Task<Void, Never>?
     private var scanTask: Task<Void, Never>?
     private var scanGeneration: UInt64 = 0
-    
+    private var playbackGeneration: UInt64 = 0
+    private var playbackStartOffset: TimeInterval = 0
+
     private let moduleActor = ModuleActor()
     private let uiModuleActor = ModuleActor()
-    
+
     private let visibleWindowSize = 51
     private var halfWindowSize: Int { visibleWindowSize / 2 }
-    
+
     let supportedExtensions = ModuleFormat.supportedExtensions
     let ratingKey = "com.audeluxe.rating"
     let titleKey = "com.audeluxe.title"
@@ -74,51 +85,136 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     private var reachedEndOfFile = false
     private let targetPendingBuffers = 10
     private var bufferGeneration: UInt64 = 0
-    
+
     weak var settingsStore: SettingsStore?
     private var scannedMusicFolderURL: URL?
+    private var loadedMusicFolderURL: URL?
     var onSongChange: ((PlaylistItem.ID) -> Void)?
     var onLibraryReady: (() -> Void)?
     private var configChangeObserver: Any?
-    
+
     private var cacheURL: URL? {
         guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        guard let folderPath = scannedMusicFolderURL?.path.data(using: .utf8)?.base64EncodedString() else {
+        guard let folderPath = scannedMusicFolderURL?.path else {
             return nil
         }
+        let digest = SHA256.hash(data: Data(folderPath.utf8))
+        let digestHex = digest.map { String(format: "%02x", $0) }.joined()
         let appDirectory = appSupport.appendingPathComponent("AuDeluxe")
-        return appDirectory.appendingPathComponent("\(folderPath).audeluxecache")
+        return appDirectory.appendingPathComponent("\(digestHex).audeluxecache")
     }
 
     // MARK: - Initialization & Setup
     init() {
+        setupAudioEngine()
         Task {
             await moduleActor.setDebug(debug)
             await uiModuleActor.setDebug(debug)
-            setupAudioEngine()
         }
         if debug { print("OpenMPTEngine: Initialized and ready.") }
     }
 
     private func setupAudioEngine() {
         audioEngine.attach(playerNode)
-        audioEngine.connect(playerNode, to: audioEngine.mainMixerNode, format: nil)
-        self.processingFormat = playerNode.outputFormat(forBus: 0)
-        if debug { print("OpenMPTEngine: Audio engine setup with format: \(String(describing: self.processingFormat))") }
-        
-        configChangeObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self else { return }
-            Task {
-                let wasPlaying = await self.isPlaying
-                let currentFile = await self.currentlyPlayingFileURL
-                let currentFolder = await self.scannedMusicFolderURL
+        audioEngine.connect(playerNode, to: audioEngine.mainMixerNode, format: processingFormat)
+        if debug { print("OpenMPTEngine: Audio engine setup with format: \(processingFormat)") }
+
+        configChangeObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let wasPlaying = self.isPlaying
+                let currentFile = self.currentlyPlayingFileURL
+                let currentFolder = self.scannedMusicFolderURL ?? self.settingsStore?.musicFolderURL
+                let resumeTime = self.currentAudibleTime()
+                let expectedGeneration = self.playbackGeneration &+ 1
                 await self.stopAndReset()
-                if wasPlaying, let fileURL = currentFile, let folderURL = currentFolder {
-                    await self.play(fileURL: fileURL, musicFolderURL: folderURL)
+                guard self.playbackGeneration == expectedGeneration else { return }
+                if wasPlaying, let fileURL = currentFile {
+                    await self.startPlayback(fileURL: fileURL, musicFolderURL: currentFolder, startingAt: resumeTime)
                 }
             }
+        }
+    }
+
+    // MARK: - Public Queue Methods
+    func indexInQueue(for itemID: PlaylistItem.ID?) -> Int? {
+        guard let itemID else { return nil }
+        return playlistItems.firstIndex(where: { $0.id == itemID })
+    }
+
+    func canPlayPrevious(selectedID: PlaylistItem.ID?) -> Bool {
+        guard let index = indexInQueue(for: selectedID) else { return false }
+        return index > 0
+    }
+
+    func canPlayNext(selectedID: PlaylistItem.ID?) -> Bool {
+        guard let index = indexInQueue(for: selectedID) else { return false }
+        return index + 1 < playlistItems.count
+    }
+
+    @discardableResult
+    func playNext(from selectedID: PlaylistItem.ID?, musicFolderURL: URL?) async -> PlaylistItem.ID? {
+        guard let index = indexInQueue(for: selectedID),
+              index + 1 < playlistItems.count else {
+            return nil
+        }
+        let nextItem = playlistItems[index + 1]
+        await play(fileURL: nextItem.fileURL, musicFolderURL: musicFolderURL)
+        return currentlyPlayingFileURL == nextItem.fileURL ? nextItem.id : nil
+    }
+
+    @discardableResult
+    func playPrevious(from selectedID: PlaylistItem.ID?, musicFolderURL: URL?) async -> PlaylistItem.ID? {
+        guard let index = indexInQueue(for: selectedID),
+              index > 0 else {
+            return nil
+        }
+        let previousItem = playlistItems[index - 1]
+        await play(fileURL: previousItem.fileURL, musicFolderURL: musicFolderURL)
+        return currentlyPlayingFileURL == previousItem.fileURL ? previousItem.id : nil
+    }
+
+    func handlePlayPause(selectedID: PlaylistItem.ID?, musicFolderURL: URL?) async {
+        if isPlaying {
+            pause()
+            return
+        }
+        if let selectedID,
+           let selectedItem = playlistItems.first(where: { $0.id == selectedID }) {
+            if selectedItem.fileURL == currentlyPlayingFileURL {
+                resume()
+            } else {
+                await play(fileURL: selectedItem.fileURL, musicFolderURL: musicFolderURL)
+            }
+            return
+        }
+        if currentlyPlayingFileURL != nil {
+            resume()
+        }
+    }
+
+    func syncDeletedPlaylist(_ playlist: Playlist) {
+        if activePlaylist?.id == playlist.id {
+            activePlaylist = nil
+        }
+    }
+
+    func syncRenamedFile(from oldURL: URL, to newURL: URL) {
+        let oldStandardized = oldURL.standardizedFileURL
+        if let shuffledURLs {
+            self.shuffledURLs = shuffledURLs.map { url in
+                url.standardizedFileURL == oldStandardized ? newURL : url
+            }
+        }
+        if currentlyPlayingFileURL?.standardizedFileURL == oldStandardized {
+            currentlyPlayingFileURL = newURL
+            currentSongInfo = newURL.lastPathComponent
         }
     }
 
@@ -126,9 +222,12 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     func clearAllSongs() {
         cancelMusicFolderScan(showCancelledStatus: false)
         scanStatus = .idle
-        self.allPlaylistItems = []
-        self.activePlaylist = nil
-        self.objectWillChange.send()
+        loadedMusicFolderURL = nil
+        isUpdatingQueueBatch = true
+        allPlaylistItems = []
+        activePlaylist = nil
+        isUpdatingQueueBatch = false
+        rebuildPlaylistItems()
     }
 
     func requestMusicFolderScan(for musicFolderURL: URL?) {
@@ -228,9 +327,30 @@ final class OpenMPTEngine: ObservableObject, Sendable {
             }
 
             guard generation == scanGeneration, !Task.isCancelled else { return }
+            let didChangeFolder = loadedMusicFolderURL?.standardizedFileURL != musicFolderURL.standardizedFileURL
+            loadedMusicFolderURL = musicFolderURL
+
+            let nextActivePlaylist: Playlist?
+            if didChangeFolder {
+                nextActivePlaylist = nil
+            } else if let currentPlaylist = activePlaylist {
+                if let playlists = settingsStore?.playlists {
+                    nextActivePlaylist = playlists.first(where: { $0.id == currentPlaylist.id })
+                } else {
+                    nextActivePlaylist = currentPlaylist
+                }
+            } else {
+                nextActivePlaylist = nil
+            }
+
+            isUpdatingQueueBatch = true
             allPlaylistItems = result.items
-            activePlaylist = nil
-            await applySort()
+            if activePlaylist != nextActivePlaylist {
+                activePlaylist = nextActivePlaylist
+            }
+            isUpdatingQueueBatch = false
+            rebuildPlaylistItems()
+
             if !result.usedCache {
                 savePlaylistToCache(items: result.items, fingerprint: result.fingerprint)
             }
@@ -272,97 +392,153 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         scanStatus = status
     }
 
-    func play(fileURL: URL, musicFolderURL: URL) async {
-        await stopAndReset()
-        
-        self.scannedMusicFolderURL = musicFolderURL
-        
-        typealias ModuleCreationResult = (channels: Int32, duration: Double, success: Bool)
+    func play(fileURL: URL, musicFolderURL: URL? = nil) async {
+        await startPlayback(fileURL: fileURL, musicFolderURL: musicFolderURL, startingAt: 0)
+    }
 
-        let result: ModuleCreationResult = await Task.detached(priority: .userInitiated) {
-            guard musicFolderURL.startAccessingSecurityScopedResource() else { return (0, 0, false) }
-            defer { musicFolderURL.stopAccessingSecurityScopedResource() }
-            
-            guard let data = try? Data(contentsOf: fileURL) else { return (0, 0, false) }
-            
-            let createResult = await self.moduleActor.create(from: data)
-            guard createResult.module != nil else {
-                await self.moduleActor.destroy()
-                await self.uiModuleActor.destroy()
-                return (0, 0, false)
+    private func startPlayback(fileURL: URL, musicFolderURL: URL?, startingAt startTime: TimeInterval) async {
+        playbackGeneration &+= 1
+        let generation = playbackGeneration
+        await stopAndResetInternal(expectedGeneration: generation)
+        guard generation == playbackGeneration else { return }
+
+        if let musicFolderURL {
+            self.scannedMusicFolderURL = musicFolderURL
+        }
+
+        let moduleActor = self.moduleActor
+        let uiModuleActor = self.uiModuleActor
+
+        let data: Data? = await Task.detached(priority: .userInitiated) {
+            let folderAccess = musicFolderURL?.startAccessingSecurityScopedResource() ?? false
+            defer {
+                if folderAccess {
+                    musicFolderURL?.stopAccessingSecurityScopedResource()
+                }
             }
-            
-            _ = await self.uiModuleActor.create(from: data)
-            
-            return (createResult.channels, createResult.duration, true)
+
+            let fileAccess = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if fileAccess {
+                    fileURL.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            return loadModuleData(from: fileURL)
         }.value
 
-        guard result.success else {
-            await stopAndReset()
+        guard generation == playbackGeneration else { return }
+        guard let data else {
+            await stopAndResetInternal(expectedGeneration: generation)
             return
         }
 
-        self.currentlyPlayingFileURL = fileURL
-        
-        await moduleActor.setRepeat(count: self.isLooping ? -1 : 0)
-        await uiModuleActor.setRepeat(count: self.isLooping ? -1 : 0)
+        let createResult = await moduleActor.create(from: data)
+        guard generation == playbackGeneration else { return }
+        guard createResult.module != nil else {
+            await stopAndResetInternal(expectedGeneration: generation)
+            return
+        }
 
-        self.numChannels = result.channels
-        self.currentSongDuration = result.duration
-        
-        if let item = self.allPlaylistItems.first(where: { $0.fileURL == fileURL }) {
-            let type = item.metadata["type_long"] ?? "", tracker = item.metadata["tracker"] ?? "", date = item.metadata["date"] ?? "", container = item.metadata["container_long"] ?? ""
+        let uiResult = await uiModuleActor.create(from: data)
+        guard generation == playbackGeneration else { return }
+        guard uiResult.module != nil else {
+            await stopAndResetInternal(expectedGeneration: generation)
+            return
+        }
+
+        let result = (channels: createResult.channels, duration: createResult.duration)
+
+        let repeatCount: Int32 = isLooping ? -1 : 0
+        await moduleActor.setRepeat(count: repeatCount)
+        guard generation == playbackGeneration else { return }
+        await uiModuleActor.setRepeat(count: repeatCount)
+        guard generation == playbackGeneration else { return }
+
+        let initialOffset = clampedPlaybackTime(startTime, duration: result.duration, isLooping: isLooping)
+        if initialOffset > 0 {
+            await moduleActor.setPosition(seconds: initialOffset)
+            guard generation == playbackGeneration else { return }
+            await uiModuleActor.setPosition(seconds: initialOffset)
+            guard generation == playbackGeneration else { return }
+        }
+
+        currentlyPlayingFileURL = fileURL
+        playbackProgress.numChannels = result.channels
+        playbackProgress.currentPlaybackTime = initialOffset
+        playbackStartOffset = initialOffset
+        currentSongDuration = result.duration
+
+        if let item = allPlaylistItems.first(where: { $0.fileURL == fileURL }) {
+            let type = item.metadata["type_long"] ?? ""
+            let tracker = item.metadata["tracker"] ?? ""
+            let date = item.metadata["date"] ?? ""
+            let container = item.metadata["container_long"] ?? ""
             var details: [String] = []
             if !type.isEmpty { details.append("Type: \(type)") }
             if !tracker.isEmpty { details.append("Tracker: \(tracker)") }
             if !date.isEmpty { details.append("Date: \(date)") }
             if !container.isEmpty { details.append("Container: \(container)") }
-            self.songDetails = details.joined(separator: " | ")
-            self.onSongChange?(item.id)
+            songDetails = details.joined(separator: " | ")
+            onSongChange?(item.id)
         }
 
         let uiActor = self.uiModuleActor
-        let numChannels = self.numChannels
+        let numChannels = result.channels
         let debug = self.debug
-        Task.detached(priority: .background) {
+        patternCacheTask?.cancel()
+        patternCacheTask = Task.detached(priority: .background) {
             let numPatterns = await uiActor.getNumPatterns()
             if debug { print("OpenMPTEngine: Starting background caching for \(numPatterns) patterns") }
             let cachingStart = Date()
             for p in 0..<numPatterns {
+                if Task.isCancelled { break }
                 let nr = await uiActor.getPatternNumRows(p)
+                if Task.isCancelled { break }
                 _ = await uiActor.getFormattedPattern(pattern: p, numRows: nr, numChannels: numChannels)
             }
-            if debug { print("OpenMPTEngine: Background caching completed in \(Date().timeIntervalSince(cachingStart)) seconds") }
+            if debug && !Task.isCancelled {
+                print("OpenMPTEngine: Background caching completed in \(Date().timeIntervalSince(cachingStart)) seconds")
+            }
         }
-        
+
+        pendingBufferCount = 0
+        reachedEndOfFile = false
+
+        var preRenderedBuffers: [AVAudioPCMBuffer] = []
+        for i in 1...targetPendingBuffers {
+            let buffer = await renderBuffer()
+            guard generation == playbackGeneration else { return }
+            if let buffer {
+                preRenderedBuffers.append(buffer)
+                if debug { print("OpenMPTEngine: Pre-rendered buffer \(i)/\(targetPendingBuffers)") }
+            } else {
+                reachedEndOfFile = true
+                break
+            }
+        }
+
+        guard generation == playbackGeneration else { return }
+
+        if preRenderedBuffers.isEmpty && reachedEndOfFile {
+            await checkForPlaybackCompletion()
+            return
+        }
+
         do {
             try audioEngine.start()
-            playerNode.play()
-            
-            pendingBufferCount = 0
-            reachedEndOfFile = false
-            
-            var preRenderedBuffers: [AVAudioPCMBuffer] = []
-            for i in 1...targetPendingBuffers {
-                if let buffer = await renderBuffer() {
-                    preRenderedBuffers.append(buffer)
-                    if debug { print("OpenMPTEngine: Pre-rendered buffer \(i)/\(targetPendingBuffers)") }
-                } else {
-                    reachedEndOfFile = true
-                    break
-                }
-            }
-            
             for buffer in preRenderedBuffers {
                 scheduleBuffer(buffer)
             }
-            
-            self.isPlaying = true
-            self.currentSongInfo = fileURL.lastPathComponent
+            playerNode.play()
+
+            isPlaying = true
+            currentSongInfo = fileURL.lastPathComponent
             startTimeUpdateTimer()
         } catch {
             if debug { print("OpenMPTEngine: ERROR - Could not start AVAudioEngine: \(error.localizedDescription)") }
-            await stopAndReset()
+            guard generation == playbackGeneration else { return }
+            await stopAndResetInternal(expectedGeneration: generation)
         }
     }
 
@@ -370,17 +546,19 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         guard isPlaying else { return }
         timeUpdateTask?.cancel()
         timeUpdateTask = nil
+        trackerUpdateTask?.cancel()
+        trackerUpdateTask = nil
         playerNode.pause()
         audioEngine.pause()
         isPlaying = false
     }
-    
+
     func resume() {
         guard !isPlaying, currentlyPlayingFileURL != nil else { return }
         do {
             try audioEngine.start()
             playerNode.play()
-            self.isPlaying = true
+            isPlaying = true
             startTimeUpdateTimer()
         } catch {
             if debug { print("OpenMPTEngine: ERROR - Could not resume AVAudioEngine: \(error.localizedDescription)") }
@@ -388,42 +566,52 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     }
 
     func stopAndReset() async {
+        await stopAndResetInternal(expectedGeneration: nil)
+    }
+
+    private func stopAndResetInternal(expectedGeneration: UInt64?) async {
         timeUpdateTask?.cancel()
         timeUpdateTask = nil
+        trackerUpdateTask?.cancel()
+        trackerUpdateTask = nil
+        patternCacheTask?.cancel()
+        patternCacheTask = nil
         bufferGeneration &+= 1
-        
+        let generation: UInt64
+        if let expectedGeneration {
+            generation = expectedGeneration
+        } else {
+            playbackGeneration &+= 1
+            generation = playbackGeneration
+        }
+
+        playerNode.stop()
+        playerNode.reset()
         if audioEngine.isRunning {
-            playerNode.stop()
-            playerNode.reset()
             audioEngine.pause()
         }
-        
+
         await moduleActor.destroy()
         await uiModuleActor.destroy()
-        
+
+        guard generation == playbackGeneration else { return }
+
         isPlaying = false
         currentSongInfo = nil
         songDetails = nil
         pendingBufferCount = 0
         reachedEndOfFile = false
-        currentPlaybackTime = 0
+        playbackStartOffset = 0
         currentSongDuration = 0
-        visiblePatternRows = []
-        currentRow = -1
-        currentPattern = -1
-        numChannels = 0
-        
-        if let url = currentlyPlayingFileURL, url.startAccessingSecurityScopedResource() {
-            url.stopAccessingSecurityScopedResource()
-        }
+        playbackProgress.reset()
         currentlyPlayingFileURL = nil
     }
 
     func toggleLooping() {
-        self.isLooping.toggle()
-        if debug { print("Toggling loop to: \(self.isLooping)") }
-        if isPlaying {
-            let repeatCount: Int32 = self.isLooping ? -1 : 0
+        isLooping.toggle()
+        if debug { print("Toggling loop to: \(isLooping)") }
+        if currentlyPlayingFileURL != nil {
+            let repeatCount: Int32 = isLooping ? -1 : 0
             if debug { print("Setting repeat count to: \(repeatCount)") }
             Task {
                 await moduleActor.setRepeat(count: repeatCount)
@@ -433,39 +621,40 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     }
 
     func toggleShuffle(selectionID: PlaylistItem.ID?) {
-        self.isShuffling.toggle()
+        isShuffling.toggle()
         if isShuffling {
-            var ids = PlaybackQueue.make(
+            var urls = PlaybackQueue.make(
                 items: allPlaylistItems,
                 activePlaylist: activePlaylist,
                 searchText: searchText,
                 sortOrder: sortOrder,
                 shuffledIDs: nil
-            ).map(\.id).shuffled()
-            if let selectionID, let index = ids.firstIndex(of: selectionID) {
-                ids.remove(at: index)
-                ids.insert(selectionID, at: 0)
+            ).map(\.fileURL).shuffled()
+            if let selectionID,
+               let selectedURL = allPlaylistItems.first(where: { $0.id == selectionID })?.fileURL,
+               let index = urls.firstIndex(where: { $0.standardizedFileURL == selectedURL.standardizedFileURL }) {
+                urls.remove(at: index)
+                urls.insert(selectedURL, at: 0)
             }
-            shuffledIDs = ids
+            shuffledURLs = urls
         } else {
-            shuffledIDs = nil
+            shuffledURLs = nil
         }
-        objectWillChange.send()
+        rebuildPlaylistItems()
     }
-    
+
     func seek(to time: TimeInterval) async {
         guard currentlyPlayingFileURL != nil else { return }
 
+        playbackGeneration &+= 1
+        let generation = playbackGeneration
         let shouldResume = isPlaying
-        let effectiveTime: TimeInterval
-        if isLooping && currentSongDuration > 0 {
-            effectiveTime = time.truncatingRemainder(dividingBy: currentSongDuration)
-        } else {
-            effectiveTime = min(max(time, 0), currentSongDuration)
-        }
+        let effectiveTime = clampedPlaybackTime(time, duration: currentSongDuration, isLooping: isLooping)
 
         timeUpdateTask?.cancel()
         timeUpdateTask = nil
+        trackerUpdateTask?.cancel()
+        trackerUpdateTask = nil
         bufferGeneration &+= 1
         playerNode.stop()
         playerNode.reset()
@@ -473,203 +662,245 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         reachedEndOfFile = false
 
         await moduleActor.setPosition(seconds: effectiveTime)
+        guard generation == playbackGeneration else { return }
         await uiModuleActor.setPosition(seconds: effectiveTime)
-        currentPlaybackTime = effectiveTime
+        guard generation == playbackGeneration else { return }
+
+        playbackStartOffset = effectiveTime
+        playbackProgress.currentPlaybackTime = effectiveTime
 
         var buffers: [AVAudioPCMBuffer] = []
         for _ in 0..<targetPendingBuffers {
-            guard let buffer = await renderBuffer() else {
+            let buffer = await renderBuffer()
+            guard generation == playbackGeneration else { return }
+            guard let buffer else {
                 reachedEndOfFile = true
                 break
             }
             buffers.append(buffer)
         }
-        for buffer in buffers {
-            scheduleBuffer(buffer)
+
+        guard generation == playbackGeneration else { return }
+
+        if buffers.isEmpty && reachedEndOfFile {
+            if shouldResume {
+                await checkForPlaybackCompletion()
+            }
+            return
         }
 
-        guard shouldResume else { return }
         do {
-            try audioEngine.start()
+            if shouldResume {
+                try audioEngine.start()
+            }
+            for buffer in buffers {
+                scheduleBuffer(buffer)
+            }
+            guard shouldResume else { return }
             playerNode.play()
             isPlaying = true
             startTimeUpdateTimer()
         } catch {
-            await stopAndReset()
+            guard generation == playbackGeneration else { return }
+            await stopAndResetInternal(expectedGeneration: generation)
         }
     }
-    
+
     func setActivePlaylist(_ playlist: Playlist?) {
         activePlaylist = playlist
     }
 
-    private func currentPlayedTime() -> Double {
-        guard let nodeTime = self.playerNode.lastRenderTime,
-              let playerTime = self.playerNode.playerTime(forNodeTime: nodeTime) else {
-            return self.currentPlaybackTime
+    // MARK: - Playback Clock & Tracker Sync
+    private func clampedPlaybackTime(_ time: TimeInterval, duration: TimeInterval, isLooping: Bool) -> TimeInterval {
+        guard time.isFinite else { return 0 }
+        if isLooping && duration.isFinite && duration > 0 {
+            let wrapped = time.truncatingRemainder(dividingBy: duration)
+            return wrapped >= 0 ? wrapped : wrapped + duration
         }
-        return Double(playerTime.sampleTime) / playerTime.sampleRate
+        guard duration.isFinite && duration > 0 else { return max(time, 0) }
+        return min(max(time, 0), duration)
     }
-    
-    private func updateVisibleRows() {
-        let halfWindow = self.halfWindowSize
-        Task.detached(priority: .userInitiated) {
-            let playTime = await self.currentPlayedTime()
-            let isLooping = await self.isLooping
-            let duration = await self.currentSongDuration
-            let numChannels = await self.numChannels
-            
-            var effectiveTime = playTime
-            if isLooping && duration > 0 {
-                effectiveTime = playTime.truncatingRemainder(dividingBy: duration)
-            }
-            await self.uiModuleActor.setPosition(seconds: effectiveTime)
-            let state = await self.uiModuleActor.getPlaybackState()
 
-            guard state.numRows > 0 else {
-                await MainActor.run { self.visiblePatternRows = [] }
+    private func currentAudibleTime() -> TimeInterval {
+        guard let nodeTime = playerNode.lastRenderTime,
+              let playerTime = playerNode.playerTime(forNodeTime: nodeTime),
+              playerTime.sampleRate.isFinite,
+              playerTime.sampleRate > 0 else {
+            return playbackProgress.currentPlaybackTime
+        }
+        let elapsedSeconds = Double(playerTime.sampleTime) / playerTime.sampleRate
+        guard elapsedSeconds.isFinite, elapsedSeconds >= 0 else {
+            return playbackProgress.currentPlaybackTime
+        }
+        return clampedPlaybackTime(
+            playbackStartOffset + elapsedSeconds,
+            duration: currentSongDuration,
+            isLooping: isLooping
+        )
+    }
+
+    private func updateVisibleRows(at audibleTime: TimeInterval, generation: UInt64) {
+        trackerUpdateTask?.cancel()
+        let halfWindow = halfWindowSize
+        let windowSize = visibleWindowSize
+        let numChannels = playbackProgress.numChannels
+        let uiActor = uiModuleActor
+
+        trackerUpdateTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority: .userInitiated) { () -> (pattern: Int32, row: Int32, rows: [PatternRow])? in
+                guard !Task.isCancelled else { return nil }
+                await uiActor.setPosition(seconds: audibleTime)
+                guard !Task.isCancelled else { return nil }
+                let state = await uiActor.getPlaybackState()
+                guard !Task.isCancelled, state.pattern >= 0, state.numRows > 0 else {
+                    return (state.pattern, state.row, [])
+                }
+
+                let allRows = await uiActor.getFormattedPattern(
+                    pattern: state.pattern,
+                    numRows: state.numRows,
+                    numChannels: numChannels
+                )
+                guard !Task.isCancelled, !allRows.isEmpty else {
+                    return (state.pattern, state.row, [])
+                }
+
+                let first = max(0, Int(state.row) - halfWindow)
+                let last = min(allRows.count - 1, first + windowSize - 1)
+                guard first <= last, first < allRows.count, last < allRows.count else {
+                    return (state.pattern, state.row, [])
+                }
+                return (state.pattern, state.row, Array(allRows[first...last]))
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+
+            guard let self,
+                  generation == self.playbackGeneration,
+                  self.isPlaying,
+                  !Task.isCancelled,
+                  let result else {
                 return
             }
 
-            let allRows = await self.uiModuleActor.getFormattedPattern(pattern: state.pattern, numRows: state.numRows, numChannels: numChannels)
-            
-            let first = max(0, Int(state.row) - halfWindow)
-            let last = min(Int(state.numRows) - 1, first + self.visibleWindowSize - 1)
-            let slice = Array(allRows[first...last])
-
-            await MainActor.run {
-                self.currentRow = state.row
-                self.currentPlaybackTime = playTime
-                if state.pattern != self.currentPattern {
-                    self.currentPattern = state.pattern
-                }
-                self.visiblePatternRows = slice
+            let patternChanged = result.pattern != self.playbackProgress.currentPattern
+            let rowChanged = result.row != self.playbackProgress.currentRow
+            if patternChanged {
+                self.playbackProgress.currentPattern = result.pattern
+            }
+            if rowChanged {
+                self.playbackProgress.currentRow = result.row
+            }
+            if patternChanged || rowChanged || self.playbackProgress.visiblePatternRows.isEmpty != result.rows.isEmpty {
+                self.playbackProgress.visiblePatternRows = result.rows
             }
         }
     }
 
     private func startTimeUpdateTimer() {
-        timeUpdateTask = Task {
-            var lastPattern: Int32 = -1
-            var lastRow: Int32 = -1
+        timeUpdateTask?.cancel()
+        let generation = playbackGeneration
+        timeUpdateTask = Task { [weak self] in
+            var lastTrackerTime: TimeInterval = -1
             while !Task.isCancelled {
-                let state = await self.moduleActor.getPlaybackState()
-                
-                // Always log when looping is enabled to see what's happening
-                if self.isLooping || self.debug {
-                    if self.debug {
-                        print("Timer - Time: \(state.time), Duration: \(self.currentSongDuration), Pattern: \(state.pattern), Row: \(state.row), Looping: \(self.isLooping)")
-                    }
-                }
-                
-                // Handle looping manually if libopenmpt isn't resetting time properly
-                var effectiveTime = state.time
-                if self.isLooping && self.currentSongDuration > 0 && state.time >= self.currentSongDuration {
-                    effectiveTime = state.time.truncatingRemainder(dividingBy: self.currentSongDuration)
-                    if self.debug {
-                        print("Manual loop reset - Original: \(state.time), Effective: \(effectiveTime)")
-                    }
-                }
-                
-                self.currentPlaybackTime = effectiveTime
-                
-                if self.isTrackerVisible {
-                    if state.pattern != lastPattern || state.row != lastRow {
-                        self.updateVisibleRows()
-                        lastPattern = state.pattern
-                        lastRow = state.row
-                    }
+                guard let self, generation == self.playbackGeneration, self.isPlaying else { break }
+                let audibleTime = self.currentAudibleTime()
+                self.playbackProgress.currentPlaybackTime = audibleTime
+
+                if self.isTrackerVisible && abs(audibleTime - lastTrackerTime) >= 0.01 {
+                    lastTrackerTime = audibleTime
+                    self.updateVisibleRows(at: audibleTime, generation: generation)
                 }
 
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }
     }
-    
+
+    // MARK: - Audio Buffer Scheduling
     private func renderBuffer() async -> AVAudioPCMBuffer? {
-        return await moduleActor.render(format: self.processingFormat, frameCount: 8192)
+        return await moduleActor.render(format: processingFormat, frameCount: 8192)
     }
-    
+
     private func scheduleBuffer(_ buffer: AVAudioPCMBuffer) {
         let generation = bufferGeneration
         pendingBufferCount += 1
         if debug { print("OpenMPTEngine: Scheduled buffer, pending: \(pendingBufferCount)") }
         playerNode.scheduleBuffer(buffer) { [weak self] in
-            Task {
+            Task { @MainActor [weak self] in
                 await self?.handleBufferCompletion(generation: generation)
             }
         }
     }
-    
+
     private func handleBufferCompletion(generation: UInt64) async {
         guard generation == bufferGeneration else { return }
-        pendingBufferCount -= 1
+        pendingBufferCount = max(0, pendingBufferCount - 1)
         if debug { print("OpenMPTEngine: Buffer completed, pending: \(pendingBufferCount)") }
 
         if !reachedEndOfFile {
-            if let newBuffer = await renderBuffer() {
+            let newBuffer = await renderBuffer()
+            guard generation == bufferGeneration else { return }
+            if let newBuffer {
                 scheduleBuffer(newBuffer)
             } else {
                 if debug { print("OpenMPTEngine: Rendered nil buffer, marking reachedEndOfFile.") }
                 reachedEndOfFile = true
             }
         }
-        
+
         await checkForPlaybackCompletion()
     }
-    
-    private func checkForPlaybackCompletion() async {
-        if reachedEndOfFile && pendingBufferCount == 0 {
-            if debug { print("OpenMPTEngine: Playback complete.") }
-            if settingsStore?.automaticallyPlayNext == true && !isLooping {
-                guard let currentURL = currentlyPlayingFileURL,
-                      let musicFolderURL = self.scannedMusicFolderURL,
-                      let currentIndex = playlistItems.firstIndex(where: { $0.fileURL == currentURL }) else {
-                    await stopAndReset()
-                    return
-                }
 
-                let nextIndex = currentIndex + 1
-                if playlistItems.indices.contains(nextIndex) {
-                    let nextItem = playlistItems[nextIndex]
-                    if debug { print("OpenMPTEngine: Playing next track: \(nextItem.fileURL.lastPathComponent)") }
-                    await play(fileURL: nextItem.fileURL, musicFolderURL: musicFolderURL)
-                } else {
-                    await stopAndReset()
-                }
+    private func checkForPlaybackCompletion() async {
+        guard reachedEndOfFile && pendingBufferCount == 0 else { return }
+        if debug { print("OpenMPTEngine: Playback complete.") }
+        if settingsStore?.automaticallyPlayNext == true && !isLooping {
+            guard let currentURL = currentlyPlayingFileURL,
+                  let currentIndex = playlistItems.firstIndex(where: { $0.fileURL == currentURL }) else {
+                await stopAndReset()
+                return
+            }
+
+            let nextIndex = currentIndex + 1
+            if playlistItems.indices.contains(nextIndex) {
+                let nextItem = playlistItems[nextIndex]
+                if debug { print("OpenMPTEngine: Playing next track: \(nextItem.fileURL.lastPathComponent)") }
+                await play(fileURL: nextItem.fileURL, musicFolderURL: scannedMusicFolderURL ?? settingsStore?.musicFolderURL)
             } else {
                 await stopAndReset()
             }
+        } else {
+            await stopAndReset()
         }
     }
 
-    private func applySort() async {
-        let sortedItems = sortItems(self.allPlaylistItems)
-        self.allPlaylistItems = sortedItems
-    }
-    
-    private func sortItems(_ items: [PlaylistItem]) -> [PlaylistItem] {
-        switch sortOrder {
-        case .name: return items.sorted { $0.title.lowercased() < $1.title.lowercased() }
-        case .duration: return items.sorted { $0.duration < $1.duration }
-        case .rating: return items.sorted { $0.rating > $1.rating }
-        case .folder:
-            return items.sorted {
-                let comparison = $0.folderName.localizedCaseInsensitiveCompare($1.folderName)
-                return comparison == .orderedSame
-                    ? $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-                    : comparison == .orderedAscending
-            }
-        case .fileType:
-            return items.sorted {
-                let comparison = $0.fileType.localizedCaseInsensitiveCompare($1.fileType)
-                return comparison == .orderedSame
-                    ? $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-                    : comparison == .orderedAscending
-            }
+    // MARK: - Queue Derivation
+    private func rebuildPlaylistItems() {
+        let shuffledIDs: [PlaylistItem.ID]?
+        if let shuffledURLs {
+            let idByURL = Dictionary(
+                allPlaylistItems.map { ($0.fileURL.standardizedFileURL, $0.id) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            shuffledIDs = shuffledURLs.compactMap { idByURL[$0.standardizedFileURL] }
+        } else {
+            shuffledIDs = nil
         }
+
+        playlistItems = PlaybackQueue.make(
+            items: allPlaylistItems,
+            activePlaylist: activePlaylist,
+            searchText: searchText,
+            sortOrder: sortOrder,
+            shuffledIDs: shuffledIDs
+        )
     }
-    
+
+    // MARK: - File Operations
     @discardableResult
     func rateFile(fileURL: URL, rating: Int, musicFolderURL: URL) -> Bool {
         guard musicFolderURL.startAccessingSecurityScopedResource() else {
@@ -686,7 +917,7 @@ final class OpenMPTEngine: ObservableObject, Sendable {
             return false
         }
     }
-    
+
     func updateFile(from oldURL: URL, to newURL: URL, newTitle: String, newArtist: String, musicFolderURL: URL) async -> Bool {
         guard musicFolderURL.startAccessingSecurityScopedResource() else {
             presentedError = .accessDenied
@@ -733,18 +964,21 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         do {
             let cache = PlaylistCache(fingerprint: fingerprint, items: items)
             let data = try JSONEncoder().encode(cache)
-            
+
             let directoryURL = cacheURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true, attributes: nil)
-            
+
             try data.write(to: cacheURL)
         } catch {
             if debug { print("Error saving cache: \(error.localizedDescription)") }
         }
     }
-    
+
     deinit {
         scanTask?.cancel()
+        timeUpdateTask?.cancel()
+        trackerUpdateTask?.cancel()
+        patternCacheTask?.cancel()
         if let observer = configChangeObserver {
             NotificationCenter.default.removeObserver(observer)
         }

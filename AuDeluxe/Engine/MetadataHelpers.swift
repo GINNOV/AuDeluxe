@@ -11,9 +11,26 @@ nonisolated func isPlayable(fileURL: URL, supportedExtensions: [String]) -> Bool
     supportedExtensions.contains(fileURL.pathExtension.lowercased())
 }
 
+nonisolated func loadModuleData(from fileURL: URL) -> Data? {
+    let maxModuleFileSize = 64 * 1_024 * 1_024
+    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+          values.isRegularFile == true,
+          let fileSize = values.fileSize,
+          fileSize >= 0,
+          fileSize <= maxModuleFileSize,
+          let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe),
+          data.count <= maxModuleFileSize else {
+        return nil
+    }
+    return data
+}
+
 nonisolated func getMetadata(for fileURL: URL, ratingKey: String, titleKey: String, artistKey: String) -> PlaylistItem? {
-    guard let data = try? Data(contentsOf: fileURL) else { return nil }
-    let modulePtr = data.withUnsafeBytes { openmpt_module_create_from_memory2($0.baseAddress, $0.count, nil, nil, nil, nil, nil, nil, nil) }
+    guard let data = loadModuleData(from: fileURL) else { return nil }
+    let modulePtr = data.withUnsafeBytes { buffer -> OpaquePointer? in
+        guard let baseAddress = buffer.baseAddress else { return nil }
+        return openmpt_module_create_from_memory2(baseAddress, buffer.count, nil, nil, nil, nil, nil, nil, nil)
+    }
     guard let mod = modulePtr else { return nil }
     defer { openmpt_module_destroy(mod) }
     var metadataDict: [String: String] = [:]
@@ -49,6 +66,21 @@ nonisolated func getMetadata(for fileURL: URL, ratingKey: String, titleKey: Stri
 }
 
 nonisolated func setAttribute(key: String, value: Any, forFileAt fileURL: URL) throws {
+    if let stringValue = value as? String, stringValue.isEmpty {
+        let errorCode = fileURL.path.withCString { cPath -> Int32 in
+            key.withCString { cKey -> Int32 in
+                if removexattr(cPath, cKey, 0) == 0 {
+                    return 0
+                }
+                return errno
+            }
+        }
+        guard errorCode == 0 || errorCode == ENOATTR else {
+            throw POSIXError(POSIXErrorCode(rawValue: errorCode) ?? .EIO)
+        }
+        return
+    }
+
     let data: Data?
     if let intValue = value as? Int {
         var val = intValue
@@ -63,15 +95,18 @@ nonisolated func setAttribute(key: String, value: Any, forFileAt fileURL: URL) t
         throw FileOperationError.mutationFailed("Metadata could not be encoded.")
     }
     
-    let result = fileURL.path.withCString { cPath in
-        key.withCString { cKey in
-            attrData.withUnsafeBytes { valuePtr in
-                setxattr(cPath, cKey, valuePtr.baseAddress, valuePtr.count, 0, 0)
+    let errorCode = fileURL.path.withCString { cPath -> Int32 in
+        key.withCString { cKey -> Int32 in
+            attrData.withUnsafeBytes { valuePtr -> Int32 in
+                if setxattr(cPath, cKey, valuePtr.baseAddress, valuePtr.count, 0, 0) == 0 {
+                    return 0
+                }
+                return errno
             }
         }
     }
-    guard result == 0 else {
-        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    guard errorCode == 0 else {
+        throw POSIXError(POSIXErrorCode(rawValue: errorCode) ?? .EIO)
     }
 }
 
@@ -96,5 +131,5 @@ nonisolated private func getIntAttribute(key: String, forFileAt fileURL: URL) ->
     guard let data = getAttribute(key: key, forFileAt: fileURL), data.count == MemoryLayout<Int>.size else { return 0 }
     var value = 0
     _ = withUnsafeMutableBytes(of: &value) { data.copyBytes(to: $0) }
-    return value
+    return min(max(value, 0), 5)
 }

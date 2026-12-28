@@ -30,8 +30,6 @@ struct GeneralSettingsView: View {
 
     private var folderPath: String {
         guard let url = settings.musicFolderURL else { return "Not selected" }
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
         return url.path
     }
 }

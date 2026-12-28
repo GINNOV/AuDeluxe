@@ -24,6 +24,7 @@ fi
 
 /usr/bin/tar -xzf "$ARCHIVE_PATH" -C "$WORK_DIR"
 SOURCE_DIR="$WORK_DIR/libopenmpt-${VERSION}+release.autotools"
+HOST_ARCH="$(uname -m)"
 BUILD_TRIPLE="$("$SOURCE_DIR/build-aux/config.guess")"
 SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
 
@@ -34,13 +35,16 @@ build_architecture() {
     local prefix_dir="$WORK_DIR/prefix-$architecture"
     local configure_platform=(--build="$BUILD_TRIPLE")
 
-    if [[ "$architecture" == "x86_64" ]]; then
+    if [[ "$architecture" != "$HOST_ARCH" ]]; then
         configure_platform+=(--host="$host_triple")
     fi
 
     /bin/mkdir -p "$build_dir"
     (
         cd "$build_dir"
+        # Compressed MO3/J2B sample payloads that require zlib, MP3 (mpg123), or Vorbis
+        # decoders are omitted unless those libraries are built and linked as universal
+        # static archives.
         CC="$(xcrun --find clang)" \
         CXX="$(xcrun --find clang++)" \
         CFLAGS="-O2 -DNDEBUG -g0 -arch $architecture -mmacosx-version-min=14.0 -isysroot $SDK_PATH" \

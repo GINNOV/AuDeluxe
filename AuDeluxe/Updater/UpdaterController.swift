@@ -12,11 +12,19 @@ import Sparkle
 // It acts as a bridge between your SwiftUI app and the Sparkle framework.
 final class UpdaterController {
     private let updaterController: SPUStandardUpdaterController
+    private var didStart = false
 
     init() {
-        // Initialize the standard updater controller.
+        // Initialize the standard updater controller without starting it so preferences apply first.
         // Sparkle will automatically find the necessary Info.plist keys (like SUFeedURL) to configure itself.
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        updaterController = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+    }
+
+    func start(automaticChecksEnabled: Bool) {
+        updaterController.updater.automaticallyChecksForUpdates = automaticChecksEnabled
+        guard !didStart else { return }
+        didStart = true
+        updaterController.startUpdater()
     }
 
     // This function can be used to manually trigger an update check.

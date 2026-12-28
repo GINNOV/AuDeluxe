@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ToolbarItems: ToolbarContent {
     @EnvironmentObject private var engine: OpenMPTEngine
@@ -25,7 +26,7 @@ struct ToolbarItems: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup {
             Button(action: openSingleFile) {
-                Label("Add Song", systemImage: "plus")
+                Label("Open File…", systemImage: "plus")
             }
             
             Spacer()
@@ -109,9 +110,10 @@ struct ToolbarItems: ToolbarContent {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url, let folderURL = settings.musicFolderURL {
+        panel.allowedContentTypes = ModuleFormat.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+        if panel.runModal() == .OK, let url = panel.url {
             Task {
-                await engine.play(fileURL: url, musicFolderURL: folderURL)
+                await engine.play(fileURL: url, musicFolderURL: settings.musicFolderURL)
             }
         }
     }

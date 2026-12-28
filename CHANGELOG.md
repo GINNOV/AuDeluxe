@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1 (build 83) - 2026-12-28
+
+- Hardened the libopenmpt audio engine and `ModuleActor` for mono, stereo, and multichannel/interleaved output formats, generation-guarded playback/seek transitions, cancellable pattern caching, and SHA-256 library cache keys.
+- Extracted `PlaybackProgressState` and `TimeFormatter` to isolate per-tick playback updates from the rest of the window hierarchy and reduce tracker CPU/GPU overhead.
+- Hardened file rename/trash operations (including APFS case-only renames with rollback), synced custom playlists on rename/delete, and cached security-scoped music folder bookmarks.
+- Improved the Local AI playlist builder with pre-validation, strict HTTP(S) endpoint normalization, `<think>` block stripping, cancellation on close, deduplicated saves, and clearer unavailable notices.
+- Fixed single-window lifecycle, `.onOpenURL` / **Open File…** handling, About window Dock visibility, deferred Sparkle startup, and Quick Look metadata loading for third-party module UTIs.
+- Expanded automated Swift Testing coverage across engine, storage, file mutation, AI builder, and window lifecycle components, and added macOS CI verification.
+
 ## 1.8 (build 82) - 2026-08-29
 
 - Moved AI playlist creation out of Settings and into a dedicated toolbar action.

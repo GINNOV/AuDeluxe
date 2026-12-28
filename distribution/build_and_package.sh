@@ -9,12 +9,12 @@ SCHEME="AuDeluxe - Release"
 CONFIGURATION="Release"
 
 RELEASE_NOTES_CONTENT='
-<h4>AI playlists and macOS integration</h4>
+<h4>Stability, audio engine, and macOS hardening</h4>
 <ul>
-    <li>Moved AI playlist creation into a dedicated toolbar action.</li>
-    <li>Added inference-server availability checks and provider-mismatch guidance.</li>
-    <li>Made the menu-bar player appear only while AuDeluxe is minimized, with reliable window and Dock restoration.</li>
-    <li>Presented Settings modally and clarified the automatic app-release check.</li>
+    <li>Hardened the audio engine for mono, stereo, and multichannel output, safer seeking, and lower tracker CPU/GPU overhead.</li>
+    <li>Added safe APFS case-only rename with rollback, playlist URL sync on rename/trash, and cached security-scoped folder bookmarks.</li>
+    <li>Improved the Local AI playlist builder with endpoint validation, cancellation on close, and deduplicated saves.</li>
+    <li>Fixed single-window and Open File handling, About window Dock behavior, deferred Sparkle checks, and Quick Look module previews.</li>
 </ul>
 '
 # --- END: Configuration for AuDeluxe ---
@@ -144,8 +144,9 @@ if [[ -z "$SPARKLE_KEY_CONTENTS" && -n "${SPARKLE_PRIVATE_KEY_PATH:-}" ]]; then
 fi
 
 if [[ -n "$SPARKLE_KEY_CONTENTS" ]]; then
-    DERIVED_PUB=$(/usr/bin/swift - <<'SWIFT'
-import Foundation, CryptoKit
+    DERIVED_PUB=$(SPARKLE_KEY_CONTENTS="$SPARKLE_KEY_CONTENTS" /usr/bin/swift - <<'SWIFT'
+import Foundation
+import CryptoKit
 func b64(_ d: Data) -> String { d.base64EncodedString() }
 let env = ProcessInfo.processInfo.environment
 guard let keyB64 = env["SPARKLE_KEY_CONTENTS"], let keyData = Data(base64Encoded: keyB64) else { exit(2) }
@@ -235,7 +236,7 @@ fi
 echo "Signing the ZIP file..."
 RAW_SIG_OUT=""
 if [[ -n "$SPARKLE_KEY_CONTENTS" ]]; then
-    RAW_SIG_OUT=$("$SIGN_UPDATE_TOOL" -s "${SPARKLE_KEY_CONTENTS}" "$ZIP_PATH")
+    RAW_SIG_OUT=$(printf '%s' "$SPARKLE_KEY_CONTENTS" | "$SIGN_UPDATE_TOOL" --ed-key-file - "$ZIP_PATH")
 else
     RAW_SIG_OUT=$("$SIGN_UPDATE_TOOL" "$ZIP_PATH")
 fi
@@ -284,9 +285,10 @@ fi
 
 DESCRIPTION_PLACEHOLDER="##SPARKLE_DESCRIPTION_PLACEHOLDER##"
 
-python3 - <<'PY' "$APPCAST_PATH" "$VERSION" "$BUILD_NUMBER" "$DOWNLOAD_URL" "$ZIP_SIZE" "$PUB_DATE" "$DESCRIPTION_PLACEHOLDER" "$SIGNATURE"
-import sys, re, xml.etree.ElementTree as ET
+RELEASE_NOTES_CONTENT="$RELEASE_NOTES_CONTENT" python3 - <<'PY' "$APPCAST_PATH" "$VERSION" "$BUILD_NUMBER" "$DOWNLOAD_URL" "$ZIP_SIZE" "$PUB_DATE" "$DESCRIPTION_PLACEHOLDER" "$SIGNATURE"
+import os, sys, re, xml.etree.ElementTree as ET
 appcast_path, version, build_number, zip_url, zip_size, pub_date, description_placeholder, signature = sys.argv[1:]
+release_notes = os.environ.get('RELEASE_NOTES_CONTENT', '').replace(']]>', ']]]]><![CDATA[>')
 
 sparkle_ns = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
 ET.register_namespace('sparkle', sparkle_ns)
@@ -328,13 +330,27 @@ enc.set('length', zip_size)
 enc.set('type', 'application/octet-stream')
 enc.set(f'{{{sparkle_ns}}}edSignature', signature)
 
-channel.insert(0, new_item)
-tree.write(appcast_path, encoding='utf-8', xml_declaration=True)
+title_el = channel.find('title')
+insert_index = list(channel).index(title_el) + 1 if title_el is not None else 0
+channel.insert(insert_index, new_item)
+
+xml_text = ET.tostring(root, encoding='utf-8', xml_declaration=True).decode('utf-8')
+xml_text, replacements = re.subn(
+    re.escape(description_placeholder),
+    lambda _: f'<![CDATA[{release_notes}]]>',
+    xml_text,
+    count=1,
+)
+if replacements != 1:
+    raise RuntimeError('Failed to inject release notes CDATA block into appcast XML')
+if not xml_text.endswith('\n'):
+    xml_text += '\n'
+
+with open(appcast_path, 'w', encoding='utf-8') as f:
+    f.write(xml_text)
+
 print(f'Appcast updated with {version} ({build_number})')
 PY
-
-# Inject HTML release notes
-perl -i -p0e "s|${DESCRIPTION_PLACEHOLDER}|<![CDATA[${RELEASE_NOTES_CONTENT}]]>|g" "$APPCAST_PATH"
 
 # --- END: Appcast Update Logic ---
 

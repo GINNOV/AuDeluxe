@@ -18,7 +18,6 @@ struct TrackerCellView: View {
             .foregroundColor(colorFor(cell: cell))
             .frame(width: widthFor(type: cell.type), alignment: .leading)
             .padding(.horizontal, 2)
-            .drawingGroup()  // Improve rendering performance
     }
     
     private func colorFor(cell: PatternCell) -> Color {

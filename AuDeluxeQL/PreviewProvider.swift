@@ -6,7 +6,11 @@ struct AuDeluxePreviewView: View {
     let item: PlaylistItem
 
     private var sortedMetadataKeys: [String] {
-        item.metadata.keys.filter { $0 != "title" && $0 != "artist" && $0 != "duration" }.sorted()
+        item.metadata.keys.filter { key in
+            guard key != "title", key != "artist", key != "duration" else { return false }
+            let trimmedValue = (item.metadata[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmedValue.isEmpty
+        }.sorted()
     }
 
     var body: some View {
@@ -57,8 +61,10 @@ struct AuDeluxePreviewView: View {
     }
 
     private func formatTime(_ time: TimeInterval) -> String {
-        let minutes = Int(time) / 60
-        let seconds = Int(time) % 60
+        guard time.isFinite, time >= 0 else { return "00:00" }
+        let totalSeconds = Int(min(time, Double(Int32.max)))
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
         return String(format: "%02d:%02d", minutes, seconds)
     }
 }

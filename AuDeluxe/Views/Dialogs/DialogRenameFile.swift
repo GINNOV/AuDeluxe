@@ -62,12 +62,13 @@ struct DialogRenameFile: View {
                     .frame(maxWidth: .infinity)
 
                 Button("Save") {
-                    onSave(newTitle, newArtist, newFilename)
+                    onSave(newTitle, newArtist, newFilename.trimmingCharacters(in: .whitespacesAndNewlines))
                     isPresented = false
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .frame(maxWidth: .infinity)
-                .disabled(newFilename.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(newFilename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding([.horizontal, .bottom])
         }
