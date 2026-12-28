@@ -2,15 +2,22 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <title>AuDeluxe Changelog</title>
-    <item><title>Version 1.8.1</title><description><![CDATA[
-<h4>Stability, audio engine, and macOS hardening</h4>
+    <item><title>Version 1.9</title><description><![CDATA[
+<h4>Tools menu and WAV conversion</h4>
 <ul>
-    <li>Hardened the audio engine for mono, stereo, and multichannel output, safer seeking, and lower tracker CPU/GPU overhead.</li>
-    <li>Added safe APFS case-only rename with rollback, playlist URL sync on rename/trash, and cached security-scoped folder bookmarks.</li>
-    <li>Improved the Local AI playlist builder with endpoint validation, cancellation on close, and deduplicated saves.</li>
-    <li>Fixed single-window and Open File handling, About window Dock behavior, deferred Sparkle checks, and Quick Look module previews.</li>
+    <li>Added a Tools menu with Convert to WAV… (⌘E) to export any tracker module offline to WAV without interrupting playback.</li>
+    <li>Added persisted WAV export settings (sample rate, bit depth, channels, stereo separation, interpolation, and extra loops) in Settings → Export and the converter sheet.</li>
+    <li>Added live conversion progress, cancellation, and Reveal in Finder after export.</li>
 </ul>
-]]></description><pubDate>Mon, 28 Dec 2026 19:42:27 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.8.1.83/AuDeluxe-1.8.1_83.zip" sparkle:version="83" sparkle:shortVersionString="1.8.1" length="11903912" type="application/octet-stream" sparkle:edSignature="w6FnNpQdE19a+qWfyGmOCq/769rxDRqH9PlJC8iskSrfQFtTrQS9dtNpYmjDSbCIq7nqA6n3K3HfjqQoIFx/CQ==" /></item><item><title>Version 1.8</title><description>
+]]></description><pubDate>Mon, 28 Dec 2026 19:59:00 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.9.84/AuDeluxe-1.9_84.zip" sparkle:version="84" sparkle:shortVersionString="1.9" length="11991842" type="application/octet-stream" sparkle:edSignature="jaZ20QZSAKjJdbJOdRkKdNeSVAFVyQnNfC5jRmX1JBaDKol7J9SH7BbaBR+uS1yhsOVbtYRJEx2eslrU0xI0CA==" /></item><item><title>Version 1.8.1</title><description>
+&lt;h4&gt;Stability, audio engine, and macOS hardening&lt;/h4&gt;
+&lt;ul&gt;
+    &lt;li&gt;Hardened the audio engine for mono, stereo, and multichannel output, safer seeking, and lower tracker CPU/GPU overhead.&lt;/li&gt;
+    &lt;li&gt;Added safe APFS case-only rename with rollback, playlist URL sync on rename/trash, and cached security-scoped folder bookmarks.&lt;/li&gt;
+    &lt;li&gt;Improved the Local AI playlist builder with endpoint validation, cancellation on close, and deduplicated saves.&lt;/li&gt;
+    &lt;li&gt;Fixed single-window and Open File handling, About window Dock behavior, deferred Sparkle checks, and Quick Look module previews.&lt;/li&gt;
+&lt;/ul&gt;
+</description><pubDate>Mon, 28 Dec 2026 19:42:27 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.8.1.83/AuDeluxe-1.8.1_83.zip" sparkle:version="83" sparkle:shortVersionString="1.8.1" length="11903912" type="application/octet-stream" sparkle:edSignature="w6FnNpQdE19a+qWfyGmOCq/769rxDRqH9PlJC8iskSrfQFtTrQS9dtNpYmjDSbCIq7nqA6n3K3HfjqQoIFx/CQ==" /></item><item><title>Version 1.8</title><description>
 &lt;h4&gt;AI playlists and macOS integration&lt;/h4&gt;
 &lt;ul&gt;
     &lt;li&gt;Moved AI playlist creation into a dedicated toolbar action.&lt;/li&gt;

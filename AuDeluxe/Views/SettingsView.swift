@@ -4,6 +4,7 @@ struct SettingsView: View {
     private enum Tab: String, CaseIterable, Identifiable {
         case general = "General"
         case playback = "Playback"
+        case export = "Export"
         case ai = "AI"
 
         var id: Self { self }
@@ -12,6 +13,7 @@ struct SettingsView: View {
             switch self {
             case .general: "gearshape"
             case .playback: "play.circle"
+            case .export: "waveform"
             case .ai: "sparkles"
             }
         }
@@ -56,6 +58,8 @@ struct SettingsView: View {
                     GeneralSettingsView()
                 case .playback:
                     PlaybackSettingsView()
+                case .export:
+                    ExportSettingsView()
                 case .ai:
                     AISettingsView()
                 }

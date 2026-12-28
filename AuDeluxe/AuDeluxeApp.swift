@@ -21,11 +21,16 @@ struct AuDeluxeApp: App {
     @State private var selectedFileID: PlaylistItem.ID?
     @State private var didCheckForUpdates = false
     @State private var isShowingSettings = false
+    @State private var isShowingWavConverter = false
 
     var body: some Scene {
         Window("AuDeluxe", id: "main") {
             // Inject both the settings and the engine into the environment.
-            ContentView(selectedFileID: $selectedFileID, isShowingSettings: $isShowingSettings)
+            ContentView(
+                selectedFileID: $selectedFileID,
+                isShowingSettings: $isShowingSettings,
+                isShowingWavConverter: $isShowingWavConverter
+            )
                 .environmentObject(settings)
                 .environmentObject(engine)
                 .onAppear(perform: checkForUpdatesOnLaunch)
@@ -51,6 +56,15 @@ struct AuDeluxeApp: App {
                 .keyboardShortcut(",", modifiers: .command)
             }
             UpdaterCommands(updaterController: updaterController)
+            CommandMenu("Tools") {
+                Button("Convert to WAV…") {
+                    if dockVisibility.isMinimized {
+                        dockVisibility.showMainWindow()
+                    }
+                    isShowingWavConverter = true
+                }
+                .keyboardShortcut("e", modifiers: .command)
+            }
             CommandGroup(after: .help) {
                 Button("Supported Module Formats") {
                     guard let documentURL = Bundle.main.url(forResource: "formatypes", withExtension: "md") else {

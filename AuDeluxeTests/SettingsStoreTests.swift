@@ -19,6 +19,15 @@ struct SettingsStoreTests {
         settings.localAIProvider = .ollama
         settings.localAIModelName = "qwen2.5"
         settings.localAIEndpoint = "http://localhost:11434"
+        let customWavSettings = WavExportSettings(
+            sampleRate: .hz48000,
+            bitDepth: .pcm24,
+            channels: .mono,
+            stereoSeparation: 80,
+            interpolation: .cubic,
+            repeatCount: 2
+        )
+        settings.wavExportSettings = customWavSettings
 
         let restored = SettingsStore(userDefaults: defaults)
         #expect(restored.checkForUpdatesOnLaunch == false)
@@ -28,6 +37,7 @@ struct SettingsStoreTests {
         #expect(restored.localAIProvider == .ollama)
         #expect(restored.localAIModelName == "qwen2.5")
         #expect(restored.localAIEndpoint == "http://localhost:11434")
+        #expect(restored.wavExportSettings == customWavSettings)
     }
 
     @Test("Startup playlist resolves from saved playlists")

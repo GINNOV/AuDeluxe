@@ -12,6 +12,7 @@ struct ContentView: View {
     @EnvironmentObject private var settings: SettingsStore
     @Binding var selectedFileID: PlaylistItem.ID?
     @Binding var isShowingSettings: Bool
+    @Binding var isShowingWavConverter: Bool
     
     @State private var isShowingDeleteAlert = false
     @State private var fileToDelete: PlaylistItem?
@@ -131,6 +132,11 @@ struct ContentView: View {
                     .environmentObject(settings)
                     .environmentObject(engine)
             }
+            .sheet(isPresented: $isShowingWavConverter) {
+                WavConverterView(initialSourceURL: defaultConversionSourceURL)
+                    .environmentObject(settings)
+                    .environmentObject(engine)
+            }
 
             if isShowingDeleteAlert, let fileToDelete = fileToDelete {
                 Color.black.opacity(0.4).edgesIgnoringSafeArea(.all)
@@ -167,6 +173,14 @@ struct ContentView: View {
     }
 
     // MARK: - Logic
+    private var defaultConversionSourceURL: URL? {
+        if let selectedFileID,
+           let selectedItem = engine.playlistItems.first(where: { $0.id == selectedFileID }) {
+            return selectedItem.fileURL
+        }
+        return engine.currentlyPlayingFileURL
+    }
+
     private func scanMusicFolder() {
         engine.requestMusicFolderScan(for: settings.musicFolderURL)
     }

@@ -31,6 +31,7 @@ final class SettingsStore: ObservableObject {
     @Published var localAIProvider: LocalAIProvider { didSet { persist(localAIProvider.rawValue, key: "localAIProvider") } }
     @Published var localAIModelName: String { didSet { persist(localAIModelName, key: "localAIModelName") } }
     @Published var localAIEndpoint: String { didSet { persist(localAIEndpoint, key: "localAIEndpoint") } }
+    @Published var wavExportSettings: WavExportSettings { didSet { persistWavExportSettings() } }
 
     // MARK: - Private Properties
     private let userDefaults: UserDefaults
@@ -40,6 +41,7 @@ final class SettingsStore: ObservableObject {
     private let defaultSortOrderKey = "defaultSortOrder"
     private let playlistsKey = "customPlaylists"
     private let automaticallyPlayNextKey = "automaticallyPlayNext"
+    private let wavExportSettingsKey = "wavExportSettings"
 
     init(
         userDefaults: UserDefaults = .standard,
@@ -66,6 +68,12 @@ final class SettingsStore: ObservableObject {
         self.localAIProvider = LocalAIProvider(rawValue: userDefaults.string(forKey: "localAIProvider") ?? "") ?? .lmStudio
         self.localAIModelName = userDefaults.string(forKey: "localAIModelName") ?? ""
         self.localAIEndpoint = userDefaults.string(forKey: "localAIEndpoint") ?? LocalAIProvider.lmStudio.defaultEndpoint
+        if let savedWavData = userDefaults.data(forKey: wavExportSettingsKey),
+           let decodedWavSettings = try? JSONDecoder().decode(WavExportSettings.self, from: savedWavData) {
+            self.wavExportSettings = decodedWavSettings
+        } else {
+            self.wavExportSettings = .default
+        }
         
         loadPlaylists()
         self.musicFolderURL = resolveBookmark(self.musicFolderBookmark)
@@ -195,6 +203,15 @@ final class SettingsStore: ObservableObject {
             userDefaults.set(data, forKey: playlistsKey)
         } catch {
             print("Error encoding playlists: \(error)")
+        }
+    }
+
+    private func persistWavExportSettings() {
+        do {
+            let data = try JSONEncoder().encode(wavExportSettings)
+            userDefaults.set(data, forKey: wavExportSettingsKey)
+        } catch {
+            print("Error encoding WAV export settings: \(error)")
         }
     }
 

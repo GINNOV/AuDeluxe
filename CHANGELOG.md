@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9 (build 84) - 2026-12-28
+
+- Added a **Tools** menu with **Convert to WAV…** (`⌘E`) to render any tracker module offline to WAV without interrupting playback.
+- Added persisted WAV export settings (sample rate, bit depth, stereo/mono channels, stereo separation, interpolation filter, and extra loops) accessible from both **Settings → Export** and the converter sheet.
+- Added live conversion progress, cancellation, sandbox-safe atomic output, and **Reveal in Finder** on completion.
+- Added automated Swift Testing coverage for WAV conversion formats, looping, error/cancellation handling, and settings persistence.
+
 ## 1.8.1 (build 83) - 2026-12-28
 
 - Hardened the libopenmpt audio engine and `ModuleActor` for mono, stereo, and multichannel/interleaved output formats, generation-guarded playback/seek transitions, cancellable pattern caching, and SHA-256 library cache keys.
