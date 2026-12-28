@@ -155,23 +155,36 @@ cp "$README_PATH" "$TEMP_DIR/$README_FILENAME"
 # Verify source folder contents
 ls "$TEMP_DIR/"
 
-# Create DMG
-if ! create-dmg \
-    --volname "$VOLUME_NAME" \
-    --volicon "$VOLUME_ICON" \
-    --background "$BACKGROUND_IMAGE" \
-    --window-pos "$WINDOW_POS_X" "$WINDOW_POS_Y" \
-    --window-size "$WINDOW_WIDTH" "$WINDOW_HEIGHT" \
-    --icon-size "$ICON_SIZE" \
-    --icon "$APP_NAME" "$APP_POS_X" "$APP_POS_Y" \
-    --icon "$README_FILENAME" "$README_POS_X" "$README_POS_Y" \
-    --hide-extension "$APP_NAME" \
-    --app-drop-link "$APP_LINK_POS_X" "$APP_LINK_POS_Y" \
-    --no-internet-enable \
-    "$DMG_PATH" \
-    "$TEMP_DIR"; then
-    echo "Error: Failed to create DMG"
-    exit 1
+# Create DMG (fall back to --skip-jenkins if Finder AppleScript is unavailable)
+CREATE_DMG_ARGS=(
+    --volname "$VOLUME_NAME"
+    --volicon "$VOLUME_ICON"
+    --background "$BACKGROUND_IMAGE"
+    --window-pos "$WINDOW_POS_X" "$WINDOW_POS_Y"
+    --window-size "$WINDOW_WIDTH" "$WINDOW_HEIGHT"
+    --icon-size "$ICON_SIZE"
+    --icon "$APP_NAME" "$APP_POS_X" "$APP_POS_Y"
+    --icon "$README_FILENAME" "$README_POS_X" "$README_POS_Y"
+    --hide-extension "$APP_NAME"
+    --app-drop-link "$APP_LINK_POS_X" "$APP_LINK_POS_Y"
+    --no-internet-enable
+)
+
+if [[ "${CREATE_DMG_SKIP_JENKINS:-0}" == "1" ]]; then
+    CREATE_DMG_ARGS+=(--skip-jenkins)
+fi
+
+if ! create-dmg "${CREATE_DMG_ARGS[@]}" "$DMG_PATH" "$TEMP_DIR"; then
+    if [[ "${CREATE_DMG_SKIP_JENKINS:-0}" == "1" ]]; then
+        echo "Error: Failed to create DMG"
+        exit 1
+    fi
+    echo "Warning: create-dmg Finder layout failed; retrying with --skip-jenkins..."
+    rm -f "$DMG_DIR"/rw.*."$(basename "$DMG_PATH")" "$DMG_PATH"
+    if ! create-dmg "${CREATE_DMG_ARGS[@]}" --skip-jenkins "$DMG_PATH" "$TEMP_DIR"; then
+        echo "Error: Failed to create DMG"
+        exit 1
+    fi
 fi
 
 # Verify DMG creation

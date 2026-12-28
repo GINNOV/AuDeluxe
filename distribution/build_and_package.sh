@@ -9,12 +9,12 @@ SCHEME="AuDeluxe - Release"
 CONFIGURATION="Release"
 
 RELEASE_NOTES_CONTENT='
-<h4>AI playlists and macOS integration</h4>
+<h4>Stability, audio engine, and macOS hardening</h4>
 <ul>
-    <li>Moved AI playlist creation into a dedicated toolbar action.</li>
-    <li>Added inference-server availability checks and provider-mismatch guidance.</li>
-    <li>Made the menu-bar player appear only while AuDeluxe is minimized, with reliable window and Dock restoration.</li>
-    <li>Presented Settings modally and clarified the automatic app-release check.</li>
+    <li>Hardened the audio engine for mono, stereo, and multichannel output, safer seeking, and lower tracker CPU/GPU overhead.</li>
+    <li>Added safe APFS case-only rename with rollback, playlist URL sync on rename/trash, and cached security-scoped folder bookmarks.</li>
+    <li>Improved the Local AI playlist builder with endpoint validation, cancellation on close, and deduplicated saves.</li>
+    <li>Fixed single-window and Open File handling, About window Dock behavior, deferred Sparkle checks, and Quick Look module previews.</li>
 </ul>
 '
 # --- END: Configuration for AuDeluxe ---
