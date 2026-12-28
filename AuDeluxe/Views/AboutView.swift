@@ -59,7 +59,7 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Link("🔌 Powered by libopenmpt", destination: URL(string: "https://lib.openmpt.org/libopenmpt/")!)
                     Link("🎨 Some icons by thiings.co", destination: URL(string: "https://www.thiings.co/things")!)
-                    Link("🐛 Report bugs or suggest features", destination: URL(string: "https://github.com/GINNOV/littlethings/issues")!)
+                    Link("🐛 Report bugs or suggest features", destination: URL(string: "https://github.com/GINNOV/AuDeluxe/issues")!)
                     Text("❣️ Lots of love from the community.")
                 }
             }

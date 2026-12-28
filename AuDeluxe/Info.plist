@@ -24,7 +24,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>AuDeluxe connects to AI models running on computers on your local network.</string>
 		<key>SUFeedURL</key>
-		<string>https://raw.githubusercontent.com/GINNOV/littlethings/master/Amiga/Tools/releases/appcast-audeluxe.xml</string>
+		<string>https://raw.githubusercontent.com/GINNOV/AuDeluxe/master/appcast.xml</string>
 		<key>SUEnableInstallerLauncherService</key>
 		<true/>
 		<key>SUPublicEDKey</key>

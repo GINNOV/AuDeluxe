@@ -22,7 +22,7 @@ RELEASE_NOTES_CONTENT='
 ARCHIVE_PATH=""
 EXPORT_PATH=""
 APP_PATH=""
-DMG_BASE_PATH="../releases/${PROJECT_NAME}.dmg"
+DMG_BASE_PATH="../dist/${PROJECT_NAME}.dmg"
 README_PATH="dmg_assets/README.md"
 BACKGROUND_IMAGE="dmg_assets/dmg-background.png"
 VOLUME_ICON="dmg_assets/dmg-icon.icns"
@@ -58,7 +58,7 @@ README_PATH="${SCRIPT_DIR}/${README_PATH}"
 BACKGROUND_IMAGE="${SCRIPT_DIR}/${BACKGROUND_IMAGE}"
 VOLUME_ICON="${SCRIPT_DIR}/${VOLUME_ICON}"
 EXPORT_OPTIONS_PLIST="${SCRIPT_DIR}/${EXPORT_OPTIONS_PLIST}"
-DMG_DIR="${SCRIPT_DIR}/../../releases"
+DMG_DIR="${SCRIPT_DIR}/../dist"
 DMG_BASE_PATH="${DMG_DIR}/${PROJECT_NAME}.dmg"
 PROJECT_PATH="${SCRIPT_DIR}/${PROJECT_PATH}"
 
@@ -180,14 +180,14 @@ echo "Build and packaging complete."
 
 # --- START: Appcast Update Logic ---
 
-echo "--- Updating appcast-audeluxe.xml ---"
+echo "--- Updating appcast.xml ---"
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO_PLIST_PATH")
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INFO_PLIST_PATH")
 
 DMG_NAME="${PROJECT_NAME}-${VERSION}_${BUILD_NUMBER}.dmg"
 DMG_FINAL_PATH="${DMG_DIR}/${DMG_NAME}"
-APPCAST_PATH="${DMG_DIR}/appcast-audeluxe.xml"
+APPCAST_PATH="${SCRIPT_DIR}/../appcast.xml"
 
 echo "Creating ZIP for Sparkle signing..."
 ZIP_NAME="${PROJECT_NAME}-${VERSION}_${BUILD_NUMBER}.zip"
@@ -268,7 +268,7 @@ fi
 echo "Signature: $SIGNATURE"
 
 PUB_DATE=$(date -R)
-DOWNLOAD_URL="https://github.com/GINNOV/littlethings/raw/master/Amiga/Tools/releases/$ZIP_NAME"
+DOWNLOAD_URL="https://github.com/GINNOV/AuDeluxe/releases/download/v${VERSION}.${BUILD_NUMBER}/$ZIP_NAME"
 
 if [ ! -f "$APPCAST_PATH" ]; then
     echo "Creating new appcast file at ${APPCAST_PATH}"

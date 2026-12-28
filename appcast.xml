@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <item><title>Version 1.8</title><description><![CDATA[
+<h4>AI playlists and macOS integration</h4>
+<ul>
+    <li>Moved AI playlist creation into a dedicated toolbar action.</li>
+    <li>Added inference-server availability checks and provider-mismatch guidance.</li>
+    <li>Made the menu-bar player appear only while AuDeluxe is minimized, with reliable window and Dock restoration.</li>
+    <li>Presented Settings modally and clarified the automatic app-release check.</li>
+</ul>
+]]></description><pubDate>Sat, 29 Aug 2026 20:54:37 +0200</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.8.82/AuDeluxe-1.8_82.zip" sparkle:version="82" sparkle:shortVersionString="1.8" length="11852841" type="application/octet-stream" sparkle:edSignature="NWxP309kCJRYS24x6B5BnKBQLXbTCEPwTgeQHiv6T9xWtmnKnhJLo232rJ0N9mfbG9thStXlnviQZOFCzWTXAg==" /></item><title>AuDeluxe Changelog</title>
+  </channel>
+</rss>
