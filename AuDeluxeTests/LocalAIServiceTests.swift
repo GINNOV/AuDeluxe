@@ -80,4 +80,124 @@ struct LocalAIServiceTests {
         // Then
         #expect(error == .serverUnavailable)
     }
+
+    private actor RecordingHTTPClient: LocalAIHTTPClient {
+        private(set) var requestCount = 0
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            requestCount += 1
+            throw URLError(.cannotConnectToHost)
+        }
+    }
+
+    private struct CancellingHTTPClient: LocalAIHTTPClient {
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            throw CancellationError()
+        }
+    }
+
+    private struct GenerationErrorHTTPClient: LocalAIHTTPClient {
+        let errorToThrow: any Error
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            if request.httpMethod == "GET" {
+                let url = try #require(request.url)
+                let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (Data(), response)
+            }
+            throw errorToThrow
+        }
+    }
+
+    @Test("Missing model fails before calling the HTTP client")
+    func missingModelSkipsHTTPRequests() async {
+        // Given
+        let client = RecordingHTTPClient()
+        let service = LocalAIService(client: client)
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "   ", endpoint: "http://localhost:1234/v1")
+
+        // When
+        let error = await #expect(throws: AIPlaylistError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+
+        // Then
+        #expect(error == .missingModel)
+        let requestCount = await client.requestCount
+        #expect(requestCount == 0)
+    }
+
+    @Test("CancellationError during availability check is rethrown")
+    func cancellationDuringAvailabilityIsRethrown() async {
+        // Given
+        let service = LocalAIService(client: CancellingHTTPClient())
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "local", endpoint: "http://localhost:1234/v1")
+
+        // When / Then
+        await #expect(throws: CancellationError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+    }
+
+    @Test("CancellationError during generation POST is rethrown")
+    func cancellationDuringGenerationIsRethrown() async {
+        // Given
+        let service = LocalAIService(client: GenerationErrorHTTPClient(errorToThrow: CancellationError()))
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "local", endpoint: "http://localhost:1234/v1")
+
+        // When / Then
+        await #expect(throws: CancellationError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+    }
+
+    @Test("Transport error during generation POST maps to serverUnavailable")
+    func transportErrorDuringGenerationMapsToServerUnavailable() async {
+        // Given
+        let service = LocalAIService(client: GenerationErrorHTTPClient(errorToThrow: URLError(.timedOut)))
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "local", endpoint: "http://localhost:1234/v1")
+
+        // When
+        let error = await #expect(throws: AIPlaylistError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+
+        // Then
+        #expect(error == .serverUnavailable)
+    }
+
+    @Test("URLError.cancelled during availability check maps to CancellationError")
+    func urlErrorCancelledDuringAvailabilityMapsToCancellationError() async {
+        // Given
+        struct URLCancelledHTTPClient: LocalAIHTTPClient {
+            func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+                throw URLError(.cancelled)
+            }
+        }
+        let service = LocalAIService(client: URLCancelledHTTPClient())
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "local", endpoint: "http://localhost:1234/v1")
+
+        // When / Then
+        await #expect(throws: CancellationError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+    }
+
+    @Test("URLError.cancelled during generation POST maps to CancellationError")
+    func urlErrorCancelledDuringGenerationMapsToCancellationError() async {
+        // Given
+        let service = LocalAIService(client: GenerationErrorHTTPClient(errorToThrow: URLError(.cancelled)))
+        let item = PlaylistItem(fileURL: URL(fileURLWithPath: "/Music/Jazz/one.mod"), metadata: [:])
+        let configuration = LocalAIConfiguration(provider: .lmStudio, modelName: "local", endpoint: "http://localhost:1234/v1")
+
+        // When / Then
+        await #expect(throws: CancellationError.self) {
+            try await service.generatePlaylist(request: "Jazz", items: [item], configuration: configuration)
+        }
+    }
 }

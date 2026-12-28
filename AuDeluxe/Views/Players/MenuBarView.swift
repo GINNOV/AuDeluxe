@@ -13,11 +13,6 @@ struct MenuBarView: View {
     
     @Binding var selectedFileID: PlaylistItem.ID?
     
-    private var currentItemIndex: Int? {
-        guard let selectedID = selectedFileID else { return nil }
-        return engine.playlistItems.firstIndex(where: { $0.id == selectedID })
-    }
-    
     var body: some View {
         VStack(spacing: 15) {
             Text(engine.currentSongInfo ?? "AuDeluxe")
@@ -32,24 +27,40 @@ struct MenuBarView: View {
             }
             
             HStack(spacing: 30) {
-                Button(action: playPrevious) {
+                Button {
+                    Task {
+                        if let previousID = await engine.playPrevious(from: selectedFileID, musicFolderURL: settings.musicFolderURL) {
+                            selectedFileID = previousID
+                        }
+                    }
+                } label: {
                     Image(systemName: "backward.fill")
                         .font(.title2)
                 }
-                .disabled(currentItemIndex == nil || currentItemIndex == 0)
+                .disabled(!engine.canPlayPrevious(selectedID: selectedFileID))
 
-                Button(action: { handlePlayPause(engine: engine, settings: settings, selectedFileID: selectedFileID) }) {
+                Button {
+                    Task {
+                        await engine.handlePlayPause(selectedID: selectedFileID, musicFolderURL: settings.musicFolderURL)
+                    }
+                } label: {
                     Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
                         .font(.title)
                 }
                 .tint(.green)
-                .disabled(selectedFileID == nil && !engine.isPlaying)
+                .disabled(selectedFileID == nil && engine.currentlyPlayingFileURL == nil && !engine.isPlaying)
                 
-                Button(action: playNext) {
+                Button {
+                    Task {
+                        if let nextID = await engine.playNext(from: selectedFileID, musicFolderURL: settings.musicFolderURL) {
+                            selectedFileID = nextID
+                        }
+                    }
+                } label: {
                     Image(systemName: "forward.fill")
                         .font(.title2)
                 }
-                .disabled(currentItemIndex == nil || currentItemIndex == engine.playlistItems.count - 1)
+                .disabled(!engine.canPlayNext(selectedID: selectedFileID))
             }
             .buttonStyle(.plain)
 
@@ -67,29 +78,5 @@ struct MenuBarView: View {
         }
         .padding()
         .frame(minWidth: 300)
-    }
-    
-    private func playNext() {
-        Task {
-            guard let index = currentItemIndex,
-                  index + 1 < engine.playlistItems.count,
-                  let musicURL = settings.musicFolderURL else { return }
-            
-            let nextItem = engine.playlistItems[index + 1]
-            selectedFileID = nextItem.id
-            await engine.play(fileURL: nextItem.fileURL, musicFolderURL: musicURL)
-        }
-    }
-    
-    private func playPrevious() {
-        Task {
-            guard let index = currentItemIndex,
-                  index > 0,
-                  let musicURL = settings.musicFolderURL else { return }
-            
-            let prevItem = engine.playlistItems[index - 1]
-            selectedFileID = prevItem.id
-            await engine.play(fileURL: prevItem.fileURL, musicFolderURL: musicURL)
-        }
     }
 }

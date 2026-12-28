@@ -55,7 +55,6 @@
 		AC681E7A2E2A34F50082D5AC /* libopenmpt.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libopenmpt.a; path = Libraries/libopenmpt.a; sourceTree = "<group>"; };
 		AC681EB92E2A38570082D5AC /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
 		AC681EBC2E2A38E00082D5AC /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
-		AC681EC22E2A3C820082D5AC /* libmpg123.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libmpg123.a; path = Libraries/libmpg123.a; sourceTree = "<group>"; };
 		B10000022F00000000000002 /* AuDeluxeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AuDeluxeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC7C05292E253580007F777F /* AuDeluxe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AuDeluxe.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC7C053C2E253643007F777F /* AuDeluxe-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "AuDeluxe-Bridging-Header.h"; path = "AuDeluxe/AuDeluxe-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -173,7 +172,6 @@
 		AC7C05382E253617007F777F /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				AC681EC22E2A3C820082D5AC /* libmpg123.a */,
 				AC681EBC2E2A38E00082D5AC /* libz.tbd */,
 				AC681EB92E2A38570082D5AC /* libc++.tbd */,
 				AC681E7A2E2A34F50082D5AC /* libopenmpt.a */,

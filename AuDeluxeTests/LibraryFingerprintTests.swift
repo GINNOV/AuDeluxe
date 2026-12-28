@@ -59,4 +59,24 @@ struct LibraryFingerprintTests {
         // Then
         #expect(updated != original)
     }
+
+    @Test("A broken module symlink is skipped without aborting discovery")
+    func brokenModuleSymlinkIsSkipped() throws {
+        // Given
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let validModule = root.appendingPathComponent("valid.mod")
+        try Data("module".utf8).write(to: validModule)
+        let brokenSymlink = root.appendingPathComponent("broken.mod")
+        let missingTarget = root.appendingPathComponent("does-not-exist.mod")
+        try FileManager.default.createSymbolicLink(at: brokenSymlink, withDestinationURL: missingTarget)
+
+        // When
+        let discovery = try LibraryFingerprint.discover(in: root)
+
+        // Then
+        #expect(discovery.fingerprint.entries.map(\.relativePath) == ["valid.mod"])
+        #expect(discovery.moduleURLs.map(\.lastPathComponent) == ["valid.mod"])
+    }
 }

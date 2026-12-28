@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AIPlaylistBuilderView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var engine: OpenMPTEngine
     @StateObject private var model = AIPlaylistBuilderModel()
@@ -23,8 +24,18 @@ struct AIPlaylistBuilderView: View {
                     Text("Asking \(settings.localAIProvider.rawValue)…")
                         .foregroundStyle(.secondary)
                 }
+                Spacer()
+                Button("Done") {
+                    model.cancel()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
 
+            if let unavailableReason {
+                Label(unavailableReason, systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
             if let errorMessage = model.errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
@@ -34,17 +45,38 @@ struct AIPlaylistBuilderView: View {
                     .foregroundStyle(.green)
             }
             if let draft = model.draft {
-                AIPlaylistDraftView(draft: draft, playlistName: $model.playlistName, save: save)
+                AIPlaylistDraftView(
+                    draft: draft,
+                    playlistName: $model.playlistName,
+                    isSaved: model.isSaved,
+                    save: save
+                )
             }
+        }
+        .onDisappear {
+            model.cancel()
         }
     }
 
+    private var unavailableReason: String? {
+        if settings.localAIEnabled == false {
+            return "Enable local AI features in Settings (Cmd+,) to generate playlists."
+        }
+        if settings.localAIModelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Enter a model name in Settings → AI."
+        }
+        if settings.localAIEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Enter a local AI endpoint in Settings → AI."
+        }
+        if engine.allPlaylistItems.isEmpty {
+            return "Choose and index a music folder before creating an AI playlist."
+        }
+        return nil
+    }
+
     private var canGenerate: Bool {
-        settings.localAIEnabled
-            && settings.localAIModelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            && settings.localAIEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        unavailableReason == nil
             && model.request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            && engine.allPlaylistItems.isEmpty == false
             && model.isGenerating == false
     }
 
@@ -54,9 +86,7 @@ struct AIPlaylistBuilderView: View {
             modelName: settings.localAIModelName,
             endpoint: settings.localAIEndpoint
         )
-        Task {
-            await model.generate(items: engine.allPlaylistItems, configuration: configuration)
-        }
+        model.startGeneration(items: engine.allPlaylistItems, configuration: configuration)
     }
 
     private func save() {

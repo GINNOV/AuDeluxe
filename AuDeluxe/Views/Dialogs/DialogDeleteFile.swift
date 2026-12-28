@@ -30,7 +30,7 @@ struct DialogDeleteFile: View {
                 .font(.title3)
                 .fontWeight(.bold)
 
-            Text("Are you sure you want to delete '\(file.title)'? This action cannot be undone.")
+            Text("Are you sure you want to move '\(file.title)' to the Trash?")
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)

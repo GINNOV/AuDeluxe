@@ -44,10 +44,17 @@ struct LibraryFingerprint: Codable, Equatable {
         let rootPath = rootURL.standardizedFileURL.path
         var discovered: [(entry: Entry, url: URL)] = []
 
+        let resourceKeySet = Set(resourceKeys)
+
         for case let fileURL as URL in enumerator {
             try Task.checkCancellation()
             guard ModuleFormat.isSupported(fileURL) else { continue }
-            let values = try fileURL.resourceValues(forKeys: Set(resourceKeys))
+            let values: URLResourceValues
+            do {
+                values = try fileURL.resourceValues(forKeys: resourceKeySet)
+            } catch {
+                continue
+            }
             guard values.isRegularFile == true else { continue }
 
             let path = fileURL.standardizedFileURL.path

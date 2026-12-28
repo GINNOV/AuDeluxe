@@ -17,6 +17,7 @@ struct SettingsView: View {
         }
     }
 
+    @Environment(\.dismiss) private var dismiss
     @State private var selectedTab = Tab.general
 
     var body: some View {
@@ -59,6 +60,18 @@ struct SettingsView: View {
                     AISettingsView()
                 }
             }
+            .frame(maxHeight: .infinity)
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("Done") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding()
         }
         .frame(width: 720, height: 700)
     }

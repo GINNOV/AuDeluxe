@@ -16,7 +16,9 @@ final class DockVisibilityController: ObservableObject {
     }
 
     func handleMinimize(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
+        guard let window = notification.object as? NSWindow,
+              window.canBecomeMain,
+              window.title != "About AuDeluxe" else { return }
         hiddenWindow = window
         isMinimized = true
         window.orderOut(nil)
