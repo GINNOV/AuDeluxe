@@ -1,49 +1,25 @@
 # AuDeluxe
 
-AuDeluxe is a macOS 14 or later tracker-module library and player. It scans a
-chosen music folder, reads module metadata with libopenmpt, supports playlists,
-sorting, search, ratings, shuffle and repeat, and supplies Finder Quick Look
-previews.
+Native macOS tracker-module music player, WAV converter, and Finder Quick Look previewer for classic Amiga audio formats (MOD, S3M, XM, IT, MED, and 19 more).
 
-## Supported formats
+[![Download Latest Release](https://img.shields.io/github/v/release/GINNOV/AuDeluxe?label=Download%20Latest%20Release&style=for-the-badge&color=2ea043)](https://github.com/GINNOV/AuDeluxe/releases/latest) [![Changelog](https://img.shields.io/badge/Changelog-What's%20New-0969da?style=for-the-badge)](CHANGELOG.md)
 
-MOD, S3M, XM, IT, MED, OKT, MTM, 669, DSM, FAR, PTM, ULT, AMF, AMS, DBM, DMF,
-IMF, J2B, MDL, MO3, PSM, STM, STX and UMX.
+![AuDeluxe player window](docs/screenshot.png)
 
-## Build
+## Install
 
-Requirements:
+Requires **macOS 14 or later**. Download the latest universal (Apple silicon & Intel) DMG from [Releases](https://github.com/GINNOV/AuDeluxe/releases/latest) and drag **AuDeluxe** into **Applications**.
 
-- Xcode with the macOS 14 SDK or later
-- macOS 14 or later
+Because the app is not notarized with Apple, macOS may block the first launch — remove quarantine with `xattr -rc "/Applications/AuDeluxe.app"` or drag it onto [Sentinel](https://github.com/alienator88/Sentinel) (**Unquarantine** only, not self-sign). Once installed, updates are built in via **AuDeluxe → Check for Updates…**.
 
-The repository includes a universal, pinned libopenmpt archive and its headers,
-so building the app and Quick Look extension does not require Homebrew:
+## Want to build or tweak the code yourself?
 
-```sh
-xcodebuild build \
-  -project AuDeluxe.xcodeproj \
-  -scheme AuDeluxe \
-  -destination 'platform=macOS'
+Give this to your coding agent to get AuDeluxe built and running locally if you want to massage the code yourself:
+
+```text
+Clone https://github.com/GINNOV/AuDeluxe and build and run AuDeluxe.xcodeproj (scheme AuDeluxe, macOS 14+). The pinned universal libopenmpt library is already bundled in Libraries/ so no Homebrew setup is needed. Run the test suite to verify, and let me know when it's ready to edit.
 ```
 
-The archive contains both `arm64` and `x86_64`. To reproduce it, run
-`Libraries/build_libopenmpt.sh`; the script downloads and verifies the pinned
-upstream source before compiling both architectures.
+## Links & License
 
-Run the automated suite with:
-
-```sh
-xcodebuild test \
-  -project AuDeluxe.xcodeproj \
-  -scheme AuDeluxe \
-  -destination 'platform=macOS'
-```
-
-## Release packaging
-
-`distribution/build_and_package.sh` creates a universal release archive, DMG,
-Sparkle ZIP and appcast entry. `create-dmg` must already be installed, and
-Sparkle signing requires either its keychain key or `SPARKLE_PRIVATE_KEY` /
-`SPARKLE_PRIVATE_KEY_PATH`. The app's public key is checked against the private
-key before the feed is changed.
+- [Supported formats](formatypes.md) · [More screenshots & info](https://ginnov.github.io/littlethings/amiga/audeluxe_learnmore.html) · [CHANGELOG.md](CHANGELOG.md) · [Releases](https://github.com/GINNOV/AuDeluxe/releases/latest) · [LICENSE](LICENSE)
