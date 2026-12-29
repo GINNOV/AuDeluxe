@@ -4,6 +4,10 @@ import SwiftUI
 // It has no dependencies on the main app's environment.
 struct AuDeluxePreviewView: View {
     let item: PlaylistItem
+    @ObservedObject var player: QLAudioPreviewPlayer
+
+    @State private var isScrubbing = false
+    @State private var scrubbedTime: TimeInterval = 0
 
     private var sortedMetadataKeys: [String] {
         item.metadata.keys.filter { key in
@@ -14,10 +18,10 @@ struct AuDeluxePreviewView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             Text("Module Preview")
                 .font(.largeTitle.weight(.thin))
-                .padding(.bottom, 5)
+                .padding(.bottom, 2)
 
             Text(item.title)
                 .font(.title2.weight(.semibold))
@@ -26,6 +30,55 @@ struct AuDeluxePreviewView: View {
                 Text("by \(item.artist)")
                     .font(.headline)
                     .foregroundColor(.secondary)
+            }
+
+            if player.canPlay {
+                HStack(spacing: 12) {
+                    Button {
+                        player.togglePlayPause()
+                    } label: {
+                        Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 28))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+
+                    Text(formatTime(isScrubbing ? scrubbedTime : player.currentTime))
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 44, alignment: .leading)
+
+                    Slider(
+                        value: Binding(
+                            get: { isScrubbing ? scrubbedTime : player.currentTime },
+                            set: { newValue in
+                                scrubbedTime = newValue
+                                if !isScrubbing {
+                                    player.seek(to: newValue)
+                                }
+                            }
+                        ),
+                        in: 0...max(player.duration, 0.1),
+                        onEditingChanged: { editing in
+                            if editing {
+                                scrubbedTime = player.currentTime
+                                isScrubbing = true
+                            } else {
+                                let target = scrubbedTime
+                                isScrubbing = false
+                                player.seek(to: target)
+                            }
+                        }
+                    )
+
+                    Text(formatTime(player.duration))
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
             }
 
             Divider()

@@ -13,6 +13,7 @@ struct ContentView: View {
     @Binding var selectedFileID: PlaylistItem.ID?
     @Binding var isShowingSettings: Bool
     @Binding var isShowingWavConverter: Bool
+    @Binding var isShowingADFExtractor: Bool
     @Binding var openedExternalFileURL: URL?
     
     @State private var isShowingDeleteAlert = false
@@ -137,6 +138,10 @@ struct ContentView: View {
                 WavConverterView(initialSourceURL: defaultConversionSourceURL)
                     .environmentObject(settings)
                     .environmentObject(engine)
+            }
+            .sheet(isPresented: $isShowingADFExtractor) {
+                ADFExtractorView()
+                    .environmentObject(settings)
             }
 
             if isShowingDeleteAlert, let fileToDelete = fileToDelete {

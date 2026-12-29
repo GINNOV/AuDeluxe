@@ -61,6 +61,7 @@ struct ModuleFormatTests {
 
         let expectedUTIs: Set<String> = [
             "com.theblifemovement.audeluxe.module",
+            "com.theblifemovement.audeluxe.8svx",
             "org.videolan.mod",
             "com.firecore.fileformat.mod",
             "org.videolan.s3m",
@@ -78,6 +79,22 @@ struct ModuleFormatTests {
         let qlAttrs = try #require(qlExt["NSExtensionAttributes"] as? [String: Any])
         let qlUTIs = Set(qlAttrs["QLSupportedContentTypes"] as? [String] ?? [])
         #expect(expectedUTIs.isSubset(of: qlUTIs))
+    }
+
+    @Test("Classic Amiga prefix filenames are recognized and normalized")
+    func amigaPrefixFilenamesAreRecognizedAndNormalized() {
+        #expect(ModuleFormat.isSupported(URL(fileURLWithPath: "/Music/mod.axelf")))
+        #expect(ModuleFormat.isSupported(URL(fileURLWithPath: "/Music/MOD.INTRO")))
+        #expect(ModuleFormat.isSupported(URL(fileURLWithPath: "/Music/med.title")))
+        #expect(ModuleFormat.matchedExtension(forFilename: "mod.axelf") == "mod")
+        #expect(ModuleFormat.matchedExtension(forFilename: "mod") == nil)
+        #expect(!ModuleFormat.isSupported(URL(fileURLWithPath: "/Music/mod")))
+        #expect(!ModuleFormat.isSupported(URL(fileURLWithPath: "/Music/mod.")))
+
+        #expect(ModuleFormat.normalizedFilename(for: "mod.axelf", fallbackExtension: "mod") == "axelf.mod")
+        #expect(ModuleFormat.normalizedFilename(for: "MOD.Intro", fallbackExtension: "mod") == "Intro.mod")
+        #expect(ModuleFormat.normalizedFilename(for: "laser", fallbackExtension: "8svx") == "laser.8svx")
+        #expect(ModuleFormat.normalizedFilename(for: "song.xm", fallbackExtension: "mod") == "song.xm")
     }
 }
 

@@ -65,6 +65,27 @@ enum WavExporter {
         }
     }
 
+    nonisolated static func export(
+        data: Data,
+        to destinationURL: URL,
+        settings: WavExportSettings = .default,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> WavExportResult {
+        let worker = Task.detached(priority: .userInitiated) {
+            try exportModuleDataSync(
+                data: data,
+                to: destinationURL,
+                settings: settings,
+                progress: progress
+            )
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
     nonisolated private static func exportSync(
         sourceURL: URL,
         to destinationURL: URL,
@@ -94,6 +115,20 @@ enum WavExporter {
             data = loaded
         }
 
+        return try exportModuleDataSync(
+            data: data,
+            to: destinationURL,
+            settings: settings,
+            progress: progress
+        )
+    }
+
+    nonisolated private static func exportModuleDataSync(
+        data: Data,
+        to destinationURL: URL,
+        settings: WavExportSettings,
+        progress: (@Sendable (Double) -> Void)?
+    ) throws -> WavExportResult {
         try Task.checkCancellation()
 
         let modulePtr = data.withUnsafeBytes { buffer -> OpaquePointer? in
@@ -183,7 +218,7 @@ enum WavExporter {
         }
 
         try Task.checkCancellation()
-        try copyToDestination(from: tempURL, to: destinationURL)
+        try copyFileContents(from: tempURL, to: destinationURL)
         progress?(1.0)
 
         return WavExportResult(
@@ -193,7 +228,7 @@ enum WavExporter {
         )
     }
 
-    nonisolated private static func copyToDestination(from tempURL: URL, to destinationURL: URL) throws {
+    nonisolated static func copyFileContents(from tempURL: URL, to destinationURL: URL) throws {
         let destAccess = destinationURL.startAccessingSecurityScopedResource()
         defer {
             if destAccess {

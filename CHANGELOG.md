@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0 (build 86) - 2026-12-29
+
+- Made Finder **Quick Look** previews (`AuDeluxeQL`) playable with inline Play/Pause, elapsed/total timestamps, and scrubbing for both tracker modules and `IFF 8SVX` audio files.
+- Added **Tools → Extract Audio from ADF…** (`⇧⌘A`) supporting AmigaDOS OFS/FFS filesystems and automatic raw NDOS/trackloader sector ripping, with inline auditioning and batch export to original format or WAV.
+- Added classic Amiga prefix filename recognition (`mod.axelf`, `med.intro`, etc.) and native `IFF 8SVX` decoding (uncompressed 8-bit signed PCM and Fibonacci Delta), registering `com.theblifemovement.audeluxe.8svx` for `.8svx` and `.svx` files.
+
 ## 1.9.1 (build 85) - 2026-12-29
 
 - Registered `org.videolan.mod` in both the app and Quick Look `Info.plist` so Finder **Open With** and Quick Look work for `.mod` files even when VLC is installed.

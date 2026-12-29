@@ -8,7 +8,20 @@
 import Foundation
 
 nonisolated func isPlayable(fileURL: URL, supportedExtensions: [String]) -> Bool {
-    supportedExtensions.contains(fileURL.pathExtension.lowercased())
+    let lowercased = fileURL.lastPathComponent.lowercased()
+    let extSet = Set(supportedExtensions.map { $0.lowercased() })
+    let pathExt = (lowercased as NSString).pathExtension
+    if !pathExt.isEmpty, extSet.contains(pathExt) {
+        return true
+    }
+    if let dotIndex = lowercased.firstIndex(of: ".") {
+        let prefix = String(lowercased[..<dotIndex])
+        let remainder = lowercased[lowercased.index(after: dotIndex)...]
+        if !remainder.isEmpty, extSet.contains(prefix) {
+            return true
+        }
+    }
+    return false
 }
 
 nonisolated func loadModuleData(from fileURL: URL) -> Data? {

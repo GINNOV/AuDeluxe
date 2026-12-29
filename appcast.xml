@@ -2,14 +2,21 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <title>AuDeluxe Changelog</title>
-    <item><title>Version 1.9.1</title><description><![CDATA[
-<h4>Finder Open With and Quick Look improvements</h4>
+    <item><title>Version 2.0</title><description><![CDATA[
+<h4>Playable Quick Look, IFF 8SVX, and ADF audio extractor</h4>
 <ul>
-    <li>Added org.videolan.mod UTI registration so Finder Open With and Quick Look recognize .mod files even when VLC is installed.</li>
-    <li>Restored the main window when opening files from Finder while minimized to the menu bar and synced library selection.</li>
-    <li>Prevented startup playlist autoplay from overriding files opened directly from Finder on launch.</li>
+    <li>Made Quick Look previews playable with Play/Pause and scrubbing for tracker modules and IFF 8SVX samples.</li>
+    <li>Added Tools → Extract Audio from ADF… (⇧⌘A) with AmigaDOS OFS/FFS parsing, raw NDOS sector ripping, inline auditioning, and batch export to original or WAV.</li>
+    <li>Added classic Amiga prefix filename support (mod.song, med.intro) and native IFF 8SVX decoding (PCM and Fibonacci Delta).</li>
 </ul>
-]]></description><pubDate>Tue, 29 Dec 2026 16:42:46 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.9.1.85/AuDeluxe-1.9.1_85.zip" sparkle:version="85" sparkle:shortVersionString="1.9.1" length="11998742" type="application/octet-stream" sparkle:edSignature="ByqjPvJgHyNOFc3gSy5AmsKpLK8NluHmM8yy9fXycmtZw4ANmzrCKMsVRAL7V25CRwC4iXw+fJrY54jeJObUBQ==" /></item><item><title>Version 1.9</title><description>
+]]></description><pubDate>Tue, 29 Dec 2026 17:36:18 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v2.0.86/AuDeluxe-2.0_86.zip" sparkle:version="86" sparkle:shortVersionString="2.0" length="12192857" type="application/octet-stream" sparkle:edSignature="/vUWeaiDtP/H6S2F0SVEbv+dnevV+GSS6uWXL44yre36MHQjIp7N/MDJ7SO+P57Xf+KUtWBOAiBicL99FdIyAg==" /></item><item><title>Version 1.9.1</title><description>
+&lt;h4&gt;Finder Open With and Quick Look improvements&lt;/h4&gt;
+&lt;ul&gt;
+    &lt;li&gt;Added org.videolan.mod UTI registration so Finder Open With and Quick Look recognize .mod files even when VLC is installed.&lt;/li&gt;
+    &lt;li&gt;Restored the main window when opening files from Finder while minimized to the menu bar and synced library selection.&lt;/li&gt;
+    &lt;li&gt;Prevented startup playlist autoplay from overriding files opened directly from Finder on launch.&lt;/li&gt;
+&lt;/ul&gt;
+</description><pubDate>Tue, 29 Dec 2026 16:42:46 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v1.9.1.85/AuDeluxe-1.9.1_85.zip" sparkle:version="85" sparkle:shortVersionString="1.9.1" length="11998742" type="application/octet-stream" sparkle:edSignature="ByqjPvJgHyNOFc3gSy5AmsKpLK8NluHmM8yy9fXycmtZw4ANmzrCKMsVRAL7V25CRwC4iXw+fJrY54jeJObUBQ==" /></item><item><title>Version 1.9</title><description>
 &lt;h4&gt;Tools menu and WAV conversion&lt;/h4&gt;
 &lt;ul&gt;
     &lt;li&gt;Added a Tools menu with Convert to WAV… (⌘E) to export any tracker module offline to WAV without interrupting playback.&lt;/li&gt;

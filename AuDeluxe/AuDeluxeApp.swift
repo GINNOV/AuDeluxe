@@ -22,6 +22,7 @@ struct AuDeluxeApp: App {
     @State private var didCheckForUpdates = false
     @State private var isShowingSettings = false
     @State private var isShowingWavConverter = false
+    @State private var isShowingADFExtractor = false
     @State private var openedExternalFileURL: URL?
 
     var body: some Scene {
@@ -31,6 +32,7 @@ struct AuDeluxeApp: App {
                 selectedFileID: $selectedFileID,
                 isShowingSettings: $isShowingSettings,
                 isShowingWavConverter: $isShowingWavConverter,
+                isShowingADFExtractor: $isShowingADFExtractor,
                 openedExternalFileURL: $openedExternalFileURL
             )
                 .environmentObject(settings)
@@ -74,6 +76,14 @@ struct AuDeluxeApp: App {
                     isShowingWavConverter = true
                 }
                 .keyboardShortcut("e", modifiers: .command)
+
+                Button("Extract Audio from ADF…") {
+                    if dockVisibility.isMinimized {
+                        dockVisibility.showMainWindow()
+                    }
+                    isShowingADFExtractor = true
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
             }
             CommandGroup(after: .help) {
                 Button("Supported Module Formats") {

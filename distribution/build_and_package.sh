@@ -9,11 +9,11 @@ SCHEME="AuDeluxe - Release"
 CONFIGURATION="Release"
 
 RELEASE_NOTES_CONTENT='
-<h4>Finder Open With and Quick Look improvements</h4>
+<h4>Playable Quick Look, IFF 8SVX, and ADF audio extractor</h4>
 <ul>
-    <li>Added org.videolan.mod UTI registration so Finder Open With and Quick Look recognize .mod files even when VLC is installed.</li>
-    <li>Restored the main window when opening files from Finder while minimized to the menu bar and synced library selection.</li>
-    <li>Prevented startup playlist autoplay from overriding files opened directly from Finder on launch.</li>
+    <li>Made Quick Look previews playable with Play/Pause and scrubbing for tracker modules and IFF 8SVX samples.</li>
+    <li>Added Tools → Extract Audio from ADF… (⇧⌘A) with AmigaDOS OFS/FFS parsing, raw NDOS sector ripping, inline auditioning, and batch export to original or WAV.</li>
+    <li>Added classic Amiga prefix filename support (mod.song, med.intro) and native IFF 8SVX decoding (PCM and Fibonacci Delta).</li>
 </ul>
 '
 # --- END: Configuration for AuDeluxe ---
