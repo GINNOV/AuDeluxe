@@ -11,6 +11,7 @@
             <key>QLSupportedContentTypes</key>
             <array>
                 <string>com.theblifemovement.audeluxe.module</string>
+                <string>org.videolan.mod</string>
                 <string>com.firecore.fileformat.mod</string>
                 <string>org.videolan.s3m</string>
                 <string>org.videolan.xm</string>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1 (build 85) - 2026-12-29
+
+- Registered `org.videolan.mod` in both the app and Quick Look `Info.plist` so Finder **Open With** and Quick Look work for `.mod` files even when VLC is installed.
+- Restored the main window automatically when opening a module from Finder while AuDeluxe is minimized to the menu bar, synced library selection for opened tracks, and prevented startup playlist autoplay from overriding a file opened from Finder on launch.
+
 ## 1.9 (build 84) - 2026-12-28
 
 - Added a **Tools** menu with **Convert to WAV…** (`⌘E`) to render any tracker module offline to WAV without interrupting playback.

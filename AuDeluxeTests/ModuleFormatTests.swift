@@ -47,4 +47,38 @@ struct ModuleFormatTests {
         // Then
         #expect(metadata == nil)
     }
+
+    @Test("App and Quick Look Info.plist register tracker module UTIs including VLC MOD")
+    func infoPlistsRegisterModuleDocumentTypes() throws {
+        let testBundleURL = Bundle(for: ModuleFormatBundleToken.self).bundleURL
+        let pluginsURL = testBundleURL.deletingLastPathComponent()
+        let contentsURL = pluginsURL.deletingLastPathComponent()
+
+        let appPlistURL = contentsURL.appendingPathComponent("Info.plist")
+        let appPlist = try #require(NSDictionary(contentsOf: appPlistURL) as? [String: Any])
+        let docTypes = try #require(appPlist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let claimedAppUTIs = Set(docTypes.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] })
+
+        let expectedUTIs: Set<String> = [
+            "com.theblifemovement.audeluxe.module",
+            "org.videolan.mod",
+            "com.firecore.fileformat.mod",
+            "org.videolan.s3m",
+            "org.videolan.xm",
+            "org.videolan.it",
+        ]
+        #expect(expectedUTIs.isSubset(of: claimedAppUTIs))
+
+        let qlPlistURL = pluginsURL
+            .appendingPathComponent("AuDeluxeQL.appex")
+            .appendingPathComponent("Contents")
+            .appendingPathComponent("Info.plist")
+        let qlPlist = try #require(NSDictionary(contentsOf: qlPlistURL) as? [String: Any])
+        let qlExt = try #require(qlPlist["NSExtension"] as? [String: Any])
+        let qlAttrs = try #require(qlExt["NSExtensionAttributes"] as? [String: Any])
+        let qlUTIs = Set(qlAttrs["QLSupportedContentTypes"] as? [String] ?? [])
+        #expect(expectedUTIs.isSubset(of: qlUTIs))
+    }
 }
+
+private final class ModuleFormatBundleToken {}

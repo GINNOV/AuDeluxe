@@ -13,6 +13,7 @@ struct ContentView: View {
     @Binding var selectedFileID: PlaylistItem.ID?
     @Binding var isShowingSettings: Bool
     @Binding var isShowingWavConverter: Bool
+    @Binding var openedExternalFileURL: URL?
     
     @State private var isShowingDeleteAlert = false
     @State private var fileToDelete: PlaylistItem?
@@ -186,6 +187,15 @@ struct ContentView: View {
     }
 
     private func startConfiguredPlaylist() {
+        if let activeURL = (engine.currentlyPlayingFileURL ?? openedExternalFileURL)?.standardizedFileURL {
+            didApplyStartupPlayback = true
+            if selectedFileID == nil,
+               let matchingItem = engine.playlistItems.first(where: { $0.fileURL.standardizedFileURL == activeURL }) {
+                selectedFileID = matchingItem.id
+            }
+            return
+        }
+
         guard !didApplyStartupPlayback,
               settings.playPlaylistOnLaunch,
               let playlist = settings.startupPlaylist,

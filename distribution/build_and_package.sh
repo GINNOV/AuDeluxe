@@ -9,11 +9,11 @@ SCHEME="AuDeluxe - Release"
 CONFIGURATION="Release"
 
 RELEASE_NOTES_CONTENT='
-<h4>Tools menu and WAV conversion</h4>
+<h4>Finder Open With and Quick Look improvements</h4>
 <ul>
-    <li>Added a Tools menu with Convert to WAV… (⌘E) to export any tracker module offline to WAV without interrupting playback.</li>
-    <li>Added persisted WAV export settings (sample rate, bit depth, channels, stereo separation, interpolation, and extra loops) in Settings → Export and the converter sheet.</li>
-    <li>Added live conversion progress, cancellation, and Reveal in Finder after export.</li>
+    <li>Added org.videolan.mod UTI registration so Finder Open With and Quick Look recognize .mod files even when VLC is installed.</li>
+    <li>Restored the main window when opening files from Finder while minimized to the menu bar and synced library selection.</li>
+    <li>Prevented startup playlist autoplay from overriding files opened directly from Finder on launch.</li>
 </ul>
 '
 # --- END: Configuration for AuDeluxe ---

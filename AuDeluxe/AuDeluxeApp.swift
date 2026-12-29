@@ -22,6 +22,7 @@ struct AuDeluxeApp: App {
     @State private var didCheckForUpdates = false
     @State private var isShowingSettings = false
     @State private var isShowingWavConverter = false
+    @State private var openedExternalFileURL: URL?
 
     var body: some Scene {
         Window("AuDeluxe", id: "main") {
@@ -29,12 +30,21 @@ struct AuDeluxeApp: App {
             ContentView(
                 selectedFileID: $selectedFileID,
                 isShowingSettings: $isShowingSettings,
-                isShowingWavConverter: $isShowingWavConverter
+                isShowingWavConverter: $isShowingWavConverter,
+                openedExternalFileURL: $openedExternalFileURL
             )
                 .environmentObject(settings)
                 .environmentObject(engine)
                 .onAppear(perform: checkForUpdatesOnLaunch)
                 .onOpenURL { url in
+                    openedExternalFileURL = url
+                    if dockVisibility.isMinimized {
+                        dockVisibility.showMainWindow()
+                    }
+                    let standardizedURL = url.standardizedFileURL
+                    if let matchingItem = engine.playlistItems.first(where: { $0.fileURL.standardizedFileURL == standardizedURL }) {
+                        selectedFileID = matchingItem.id
+                    }
                     Task {
                         await engine.play(fileURL: url, musicFolderURL: settings.musicFolderURL)
                     }
