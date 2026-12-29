@@ -131,6 +131,52 @@ struct ModuleActorTests {
         #expect(emptyAfterDestroy.isEmpty)
     }
 
+    @Test("Tracker snapshot, channel muting, and Paula A500 filter operate cleanly")
+    func trackerSnapshotMuteAndPaulaFilter() async throws {
+        let data = try loadFixtureData()
+        let actor = ModuleActor()
+        let format = try #require(
+            AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)
+        )
+
+        let created = await actor.create(from: data)
+        #expect(created.module != nil)
+        #expect(created.channels == 4)
+
+        let snapshot = await actor.sampleTrackerSnapshot(at: 0, numChannels: created.channels, renderPreviewWave: true)
+        #expect(snapshot.numOrders > 0)
+        #expect(snapshot.numRows > 0)
+        #expect(snapshot.bpm > 0)
+        #expect(snapshot.speed > 0)
+        #expect(snapshot.channelVUs.count == 4)
+        #expect(snapshot.waveformLeft.count == 64)
+        #expect(snapshot.waveformRight.count == 64)
+
+        // Paula A500 filter toggle should render cleanly
+        await actor.setPaulaFilterEnabled(true)
+        let filteredBuffer = try #require(await actor.render(format: format, frameCount: 512))
+        #expect(filteredBuffer.frameLength == 512)
+        await actor.setPaulaFilterEnabled(false)
+
+        // Muting channel 0 succeeds; muting all channels silences audio output from start
+        await actor.setPosition(seconds: 0)
+        let mutedFirst = await actor.setChannelMuted(0, muted: true)
+        #expect(mutedFirst)
+        for ch in 1..<created.channels {
+            #expect(await actor.setChannelMuted(ch, muted: true))
+        }
+        // Discard any short de-click ramp frames, then verify output is silent.
+        _ = await actor.render(format: format, frameCount: 2_048)
+        let silentBuffer = try #require(await actor.render(format: format, frameCount: 512))
+        let channelData = try #require(silentBuffer.floatChannelData)
+        let isSilent = (0..<Int(silentBuffer.frameLength)).allSatisfy {
+            abs(channelData[0][$0]) < 0.0001 && abs(channelData[1][$0]) < 0.0001
+        }
+        #expect(isSilent)
+
+        await actor.destroy()
+    }
+
     private func loadFixtureData() throws -> Data {
         let fixtureURL = try #require(
             Bundle(for: FixtureBundleToken.self).url(

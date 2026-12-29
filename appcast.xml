@@ -2,14 +2,22 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <title>AuDeluxe Changelog</title>
-    <item><title>Version 2.0</title><description><![CDATA[
-<h4>Playable Quick Look, IFF 8SVX, and ADF audio extractor</h4>
+    <item><title>Version 2.1</title><description><![CDATA[
+<h4>Amiga ProTracker 2.3D Tracker View</h4>
 <ul>
-    <li>Made Quick Look previews playable with Play/Pause and scrubbing for tracker modules and IFF 8SVX samples.</li>
-    <li>Added Tools → Extract Audio from ADF… (⇧⌘A) with AmigaDOS OFS/FFS parsing, raw NDOS sector ripping, inline auditioning, and batch export to original or WAV.</li>
-    <li>Added classic Amiga prefix filename support (mod.song, med.intro) and native IFF 8SVX decoding (PCM and Fibonacci Delta).</li>
+    <li>Added a ProTracker Classic theme with beveled chrome, live LCD counters (POS, PAT, ROW, BPM, SPD), and a Modern Dark toggle.</li>
+    <li>Added a live stereo Paula oscilloscope (SCOPE) and persistent A500 low-pass filter emulation toggle.</li>
+    <li>Added channel headers with L/R Paula panning badges, 8-segment LED VU meters, click-to-Mute, and Option-click-to-Solo.</li>
+    <li>Added locked center playhead, beat/bar shading, compact PT column mode, subtle CRT scanlines, and faster channel rendering.</li>
 </ul>
-]]></description><pubDate>Tue, 29 Dec 2026 17:36:18 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v2.0.86/AuDeluxe-2.0_86.zip" sparkle:version="86" sparkle:shortVersionString="2.0" length="12192857" type="application/octet-stream" sparkle:edSignature="/vUWeaiDtP/H6S2F0SVEbv+dnevV+GSS6uWXL44yre36MHQjIp7N/MDJ7SO+P57Xf+KUtWBOAiBicL99FdIyAg==" /></item><item><title>Version 1.9.1</title><description>
+]]></description><pubDate>Tue, 29 Dec 2026 17:52:21 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v2.1.87/AuDeluxe-2.1_87.zip" sparkle:version="87" sparkle:shortVersionString="2.1" length="12267673" type="application/octet-stream" sparkle:edSignature="UT+IOS5HIO3vyaOio7fIckYHF0b23BuMJmxNkXj3XyNvR0opzQ7+yh7KhA1nbzD/NLgGGDCQs1PGg8/8Ck11AQ==" /></item><item><title>Version 2.0</title><description>
+&lt;h4&gt;Playable Quick Look, IFF 8SVX, and ADF audio extractor&lt;/h4&gt;
+&lt;ul&gt;
+    &lt;li&gt;Made Quick Look previews playable with Play/Pause and scrubbing for tracker modules and IFF 8SVX samples.&lt;/li&gt;
+    &lt;li&gt;Added Tools → Extract Audio from ADF… (⇧⌘A) with AmigaDOS OFS/FFS parsing, raw NDOS sector ripping, inline auditioning, and batch export to original or WAV.&lt;/li&gt;
+    &lt;li&gt;Added classic Amiga prefix filename support (mod.song, med.intro) and native IFF 8SVX decoding (PCM and Fibonacci Delta).&lt;/li&gt;
+&lt;/ul&gt;
+</description><pubDate>Tue, 29 Dec 2026 17:36:18 +0100</pubDate><enclosure url="https://github.com/GINNOV/AuDeluxe/releases/download/v2.0.86/AuDeluxe-2.0_86.zip" sparkle:version="86" sparkle:shortVersionString="2.0" length="12192857" type="application/octet-stream" sparkle:edSignature="/vUWeaiDtP/H6S2F0SVEbv+dnevV+GSS6uWXL44yre36MHQjIp7N/MDJ7SO+P57Xf+KUtWBOAiBicL99FdIyAg==" /></item><item><title>Version 1.9.1</title><description>
 &lt;h4&gt;Finder Open With and Quick Look improvements&lt;/h4&gt;
 &lt;ul&gt;
     &lt;li&gt;Added org.videolan.mod UTI registration so Finder Open With and Quick Look recognize .mod files even when VLC is installed.&lt;/li&gt;

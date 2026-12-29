@@ -19,6 +19,13 @@ final class OpenMPTEngine: ObservableObject, Sendable {
     @Published var currentSongDuration: TimeInterval = 0
     @Published var isLooping = false
     @Published var isShuffling = false
+    @Published var isPaulaFilterEnabled = UserDefaults.standard.bool(forKey: "paulaFilterEnabled") {
+        didSet {
+            guard isPaulaFilterEnabled != oldValue else { return }
+            UserDefaults.standard.set(isPaulaFilterEnabled, forKey: "paulaFilterEnabled")
+            applyPaulaFilterChange()
+        }
+    }
     @Published var searchText: String = "" {
         didSet {
             guard searchText != oldValue else { return }
@@ -455,6 +462,12 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         await uiModuleActor.setRepeat(count: repeatCount)
         guard generation == playbackGeneration else { return }
 
+        let paulaEnabled = isPaulaFilterEnabled
+        await moduleActor.setPaulaFilterEnabled(paulaEnabled)
+        guard generation == playbackGeneration else { return }
+        await uiModuleActor.setPaulaFilterEnabled(paulaEnabled)
+        guard generation == playbackGeneration else { return }
+
         let initialOffset = clampedPlaybackTime(startTime, duration: result.duration, isLooping: isLooping)
         if initialOffset > 0 {
             await moduleActor.setPosition(seconds: initialOffset)
@@ -464,6 +477,7 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         }
 
         currentlyPlayingFileURL = fileURL
+        playbackProgress.reset()
         playbackProgress.numChannels = result.channels
         playbackProgress.currentPlaybackTime = initialOffset
         playbackStartOffset = initialOffset
@@ -696,7 +710,10 @@ final class OpenMPTEngine: ObservableObject, Sendable {
             for buffer in buffers {
                 scheduleBuffer(buffer)
             }
-            guard shouldResume else { return }
+            guard shouldResume else {
+                refreshTrackerSnapshot(at: effectiveTime)
+                return
+            }
             playerNode.play()
             isPlaying = true
             startTimeUpdateTimer()
@@ -704,6 +721,82 @@ final class OpenMPTEngine: ObservableObject, Sendable {
             guard generation == playbackGeneration else { return }
             await stopAndResetInternal(expectedGeneration: generation)
         }
+    }
+
+    func togglePaulaFilter() {
+        isPaulaFilterEnabled.toggle()
+    }
+
+    func toggleChannelMute(_ channel: Int) {
+        let count = Int(playbackProgress.numChannels)
+        guard channel >= 0, channel < count else { return }
+        var nextMuted = playbackProgress.mutedChannels
+        if nextMuted.contains(channel) {
+            nextMuted.remove(channel)
+        } else {
+            nextMuted.insert(channel)
+        }
+        applyMutedChannels(nextMuted)
+    }
+
+    func soloChannel(_ channel: Int) {
+        let count = Int(playbackProgress.numChannels)
+        guard channel >= 0, channel < count else { return }
+        let allExceptTarget = Set((0..<count).filter { $0 != channel })
+        let nextMuted: Set<Int> = playbackProgress.mutedChannels == allExceptTarget ? [] : allExceptTarget
+        applyMutedChannels(nextMuted)
+    }
+
+    func unmuteAllChannels() {
+        guard !playbackProgress.mutedChannels.isEmpty else { return }
+        applyMutedChannels([])
+    }
+
+    private func applyMutedChannels(_ nextMuted: Set<Int>) {
+        let count = Int(playbackProgress.numChannels)
+        guard count > 0 else { return }
+        playbackProgress.mutedChannels = nextMuted
+
+        let generation = playbackGeneration
+        let moduleActor = self.moduleActor
+        let uiActor = self.uiModuleActor
+        let resumeTime = isPlaying ? currentAudibleTime() : nil
+
+        Task { @MainActor [weak self] in
+            for ch in 0..<count {
+                let muted = nextMuted.contains(ch)
+                await moduleActor.setChannelMuted(Int32(ch), muted: muted)
+                await uiActor.setChannelMuted(Int32(ch), muted: muted)
+            }
+            guard let self, generation == self.playbackGeneration else { return }
+            if let resumeTime, self.isPlaying {
+                await self.seek(to: resumeTime)
+            }
+        }
+    }
+
+    private func applyPaulaFilterChange() {
+        guard currentlyPlayingFileURL != nil else { return }
+        let enabled = isPaulaFilterEnabled
+        let generation = playbackGeneration
+        let moduleActor = self.moduleActor
+        let uiActor = self.uiModuleActor
+        let resumeTime = isPlaying ? currentAudibleTime() : nil
+
+        Task { @MainActor [weak self] in
+            await moduleActor.setPaulaFilterEnabled(enabled)
+            await uiActor.setPaulaFilterEnabled(enabled)
+            guard let self, generation == self.playbackGeneration else { return }
+            if let resumeTime, self.isPlaying {
+                await self.seek(to: resumeTime)
+            }
+        }
+    }
+
+    func refreshTrackerSnapshot(at time: TimeInterval? = nil) {
+        guard currentlyPlayingFileURL != nil, playbackProgress.numChannels > 0 else { return }
+        let targetTime = time ?? currentAudibleTime()
+        updateVisibleRows(at: targetTime, generation: playbackGeneration, requirePlaying: false)
     }
 
     func setActivePlaylist(_ playlist: Playlist?) {
@@ -739,38 +832,41 @@ final class OpenMPTEngine: ObservableObject, Sendable {
         )
     }
 
-    private func updateVisibleRows(at audibleTime: TimeInterval, generation: UInt64) {
+    private func updateVisibleRows(at audibleTime: TimeInterval, generation: UInt64, requirePlaying: Bool = true) {
         trackerUpdateTask?.cancel()
         let halfWindow = halfWindowSize
         let windowSize = visibleWindowSize
         let numChannels = playbackProgress.numChannels
+        let renderWave = isPlaying
         let uiActor = uiModuleActor
 
         trackerUpdateTask = Task { @MainActor [weak self] in
-            let worker = Task.detached(priority: .userInitiated) { () -> (pattern: Int32, row: Int32, rows: [PatternRow])? in
+            let worker = Task.detached(priority: .userInitiated) { () -> (snapshot: TrackerSnapshot, allRows: [PatternRow], visibleRows: [PatternRow])? in
                 guard !Task.isCancelled else { return nil }
-                await uiActor.setPosition(seconds: audibleTime)
-                guard !Task.isCancelled else { return nil }
-                let state = await uiActor.getPlaybackState()
-                guard !Task.isCancelled, state.pattern >= 0, state.numRows > 0 else {
-                    return (state.pattern, state.row, [])
+                let snapshot = await uiActor.sampleTrackerSnapshot(
+                    at: audibleTime,
+                    numChannels: numChannels,
+                    renderPreviewWave: renderWave
+                )
+                guard !Task.isCancelled, snapshot.pattern >= 0, snapshot.numRows > 0 else {
+                    return (snapshot, [], [])
                 }
 
                 let allRows = await uiActor.getFormattedPattern(
-                    pattern: state.pattern,
-                    numRows: state.numRows,
+                    pattern: snapshot.pattern,
+                    numRows: snapshot.numRows,
                     numChannels: numChannels
                 )
                 guard !Task.isCancelled, !allRows.isEmpty else {
-                    return (state.pattern, state.row, [])
+                    return (snapshot, [], [])
                 }
 
-                let first = max(0, Int(state.row) - halfWindow)
+                let first = max(0, Int(snapshot.row) - halfWindow)
                 let last = min(allRows.count - 1, first + windowSize - 1)
                 guard first <= last, first < allRows.count, last < allRows.count else {
-                    return (state.pattern, state.row, [])
+                    return (snapshot, allRows, [])
                 }
-                return (state.pattern, state.row, Array(allRows[first...last]))
+                return (snapshot, allRows, Array(allRows[first...last]))
             }
             let result = await withTaskCancellationHandler {
                 await worker.value
@@ -780,22 +876,47 @@ final class OpenMPTEngine: ObservableObject, Sendable {
 
             guard let self,
                   generation == self.playbackGeneration,
-                  self.isPlaying,
+                  !requirePlaying || self.isPlaying,
                   !Task.isCancelled,
                   let result else {
                 return
             }
 
-            let patternChanged = result.pattern != self.playbackProgress.currentPattern
-            let rowChanged = result.row != self.playbackProgress.currentRow
+            let snap = result.snapshot
+            let patternChanged = snap.pattern != self.playbackProgress.currentPattern
+            let rowChanged = snap.row != self.playbackProgress.currentRow
+
+            if self.playbackProgress.currentOrder != snap.order {
+                self.playbackProgress.currentOrder = snap.order
+            }
+            if self.playbackProgress.numOrders != snap.numOrders {
+                self.playbackProgress.numOrders = snap.numOrders
+            }
             if patternChanged {
-                self.playbackProgress.currentPattern = result.pattern
+                self.playbackProgress.currentPattern = snap.pattern
             }
             if rowChanged {
-                self.playbackProgress.currentRow = result.row
+                self.playbackProgress.currentRow = snap.row
             }
-            if patternChanged || rowChanged || self.playbackProgress.visiblePatternRows.isEmpty != result.rows.isEmpty {
-                self.playbackProgress.visiblePatternRows = result.rows
+            if self.playbackProgress.numRows != snap.numRows {
+                self.playbackProgress.numRows = snap.numRows
+            }
+            if abs(self.playbackProgress.currentBPM - snap.bpm) > 0.05 {
+                self.playbackProgress.currentBPM = snap.bpm
+            }
+            if self.playbackProgress.currentSpeed != snap.speed {
+                self.playbackProgress.currentSpeed = snap.speed
+            }
+            if renderWave {
+                self.playbackProgress.channelVUs = snap.channelVUs
+                self.playbackProgress.waveformLeft = snap.waveformLeft
+                self.playbackProgress.waveformRight = snap.waveformRight
+            }
+            if patternChanged || self.playbackProgress.allPatternRows.count != result.allRows.count {
+                self.playbackProgress.allPatternRows = result.allRows
+            }
+            if patternChanged || rowChanged || self.playbackProgress.visiblePatternRows.isEmpty != result.visibleRows.isEmpty {
+                self.playbackProgress.visiblePatternRows = result.visibleRows
             }
         }
     }

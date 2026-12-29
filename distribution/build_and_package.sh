@@ -9,11 +9,12 @@ SCHEME="AuDeluxe - Release"
 CONFIGURATION="Release"
 
 RELEASE_NOTES_CONTENT='
-<h4>Playable Quick Look, IFF 8SVX, and ADF audio extractor</h4>
+<h4>Amiga ProTracker 2.3D Tracker View</h4>
 <ul>
-    <li>Made Quick Look previews playable with Play/Pause and scrubbing for tracker modules and IFF 8SVX samples.</li>
-    <li>Added Tools → Extract Audio from ADF… (⇧⌘A) with AmigaDOS OFS/FFS parsing, raw NDOS sector ripping, inline auditioning, and batch export to original or WAV.</li>
-    <li>Added classic Amiga prefix filename support (mod.song, med.intro) and native IFF 8SVX decoding (PCM and Fibonacci Delta).</li>
+    <li>Added a ProTracker Classic theme with beveled chrome, live LCD counters (POS, PAT, ROW, BPM, SPD), and a Modern Dark toggle.</li>
+    <li>Added a live stereo Paula oscilloscope (SCOPE) and persistent A500 low-pass filter emulation toggle.</li>
+    <li>Added channel headers with L/R Paula panning badges, 8-segment LED VU meters, click-to-Mute, and Option-click-to-Solo.</li>
+    <li>Added locked center playhead, beat/bar shading, compact PT column mode, subtle CRT scanlines, and faster channel rendering.</li>
 </ul>
 '
 # --- END: Configuration for AuDeluxe ---

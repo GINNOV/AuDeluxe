@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1 (build 87) - 2026-12-29
+
+- Redesigned the Tracker view as an **Amiga ProTracker 2.3D** console with beveled steel-grey chrome, midnight-navy CRT grid, live LCD counters (`POS`, `PAT`, `ROW`, `BPM`, `SPD`), and **ProTracker Classic / Modern Dark** themes.
+- Added a live stereo **Paula oscilloscope** (`SCOPE`) and **A500** Paula low-pass filter toggle (persisted across launches).
+- Added pixel-locked channel headers with `L/R` Paula panning badges for 4-channel MODs, 8-segment LED VU meters, click-to-**Mute**, Option-click-to-**Solo**, and an **UNMUTE** deck button.
+- Locked the active row dead-center with beat/bar shading, vertical channel rails, dimmed empty placeholders, compact **PT** column mode (hides `VOL`), optional subtle **CRT** scanlines, and single-`AttributedString` channel rendering for lower CPU/GPU usage.
+
 ## 2.0 (build 86) - 2026-12-29
 
 - Made Finder **Quick Look** previews (`AuDeluxeQL`) playable with inline Play/Pause, elapsed/total timestamps, and scrubbing for both tracker modules and `IFF 8SVX` audio files.

@@ -53,7 +53,10 @@ struct ContentView: View {
                 if settings.musicFolderURL != nil {
                     if showingTrackerView {
                         TrackerView()
-                            .onAppear { engine.isTrackerVisible = true }
+                            .onAppear {
+                                engine.isTrackerVisible = true
+                                engine.refreshTrackerSnapshot()
+                            }
                             .onDisappear { engine.isTrackerVisible = false }
                     } else {
                         ScrollViewReader { proxy in

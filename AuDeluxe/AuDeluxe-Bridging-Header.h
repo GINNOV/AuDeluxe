@@ -8,5 +8,6 @@
 #ifndef AuDeluxe_Bridging_Header_h
 #define AuDeluxe_Bridging_Header_h
 #import <libopenmpt/libopenmpt.h>
+#import <libopenmpt/libopenmpt_ext.h>
 
 #endif /* AuDeluxe_Bridging_Header_h */
